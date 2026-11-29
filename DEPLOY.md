@@ -13,7 +13,6 @@ at the end tells you, line by line, what is still missing.
 | A domain with HTTPS | e.g. `neweratrading.net` — free certificate from Let's Encrypt (cPanel: "AutoSSL") |
 | An SMTP mailbox | for `no-reply@neweratrading.net` (hosting mailbox, Brevo, Zoho, Mailgun, Amazon SES …) |
 | A USDT (BEP20) wallet address | the company wallet that receives deposits. **The private key never goes on the server.** |
-| (recommended) Etherscan API key | free at etherscan.io/apis — lets the site verify deposits on the blockchain automatically |
 
 ## 1. Build the upload package (on this PC)
 ```powershell
@@ -104,9 +103,11 @@ first sponsor; share `https://neweratrading.net/register.html?sponsor=NET1001` (
 3. The sender is always `New Era Trading <no-reply@neweratrading.net>`.
 
 ## 8. Deposits and payouts — how the money flows
-* **Deposit:** member sends USDT (BEP20) to your wallet and submits the transaction hash. With `ETHERSCAN_API_KEY` set the
-  site checks the hash on-chain (correct token, correct recipient, amount) and shows ✔ / mismatch in *Admin → Deposits*.
-  Tick *Credit deposits automatically…* in *Plan Settings* to credit verified deposits without clicking; otherwise you approve each one.
+* **Deposit:** member sends USDT (BEP20) to your wallet and submits the transaction hash. The site checks the hash
+  on-chain for free, straight against public BNB Smart Chain RPC nodes (no API key needed — set `CHAIN_RPC_URLS`
+  only if you want to point at different nodes) — correct token, correct recipient, amount — and shows ✔ / mismatch
+  in *Admin → Deposits*. Tick *Credit deposits automatically…* in *Plan Settings* to credit verified deposits
+  without clicking; otherwise you approve each one.
   Auto-credit only happens when the transaction was **sent from the wallet address saved in the member's profile** (a transaction hash is
   public, so without this check anybody could submit somebody else's payment). Any other deposit stays pending, with the real sender
   address written in the note for you to compare before approving.

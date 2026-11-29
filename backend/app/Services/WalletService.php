@@ -36,7 +36,8 @@ class WalletService
     }
 
     /**
-     * Check a pending deposit on the blockchain (when ETHERSCAN_API_KEY is set) and store the result.
+     * Check a pending deposit on the blockchain (works out of the box via free public BSC RPC nodes — see
+     * services.chain.rpc_urls / CHAIN_RPC_URLS) and store the result.
      * With the setting "autoApproveDeposits" a fully verified deposit is credited straight away.
      * A deposit is only auto-credited when the chain confirms at least the claimed amount.
      */

@@ -70,7 +70,7 @@ as a manual re-invest from the income wallet; fully automatic compounding lots a
 | Withdrawal gate | needs transaction PIN **+ verified e-mail + approved KYC** (switchable in Admin -> Plan Settings) and the Mon-Fri 10:00-14:00 IST window |
 | KYC | member uploads ID front/back + selfie (JPG/PNG/PDF, 4 MB each); stored outside the web folder; only admins can view (token needed), every view is logged; approve / reject with a reason |
 | Audit log | sign-ins (also failed), registrations, PIN / password changes, every money request and every admin action, with IP; passwords / PINs / codes are never stored. Admin -> Audit Log |
-| Deposits | unique transaction hash; with `ETHERSCAN_API_KEY` each hash is verified on the blockchain (USDT to the company address, amount); optional auto-credit |
+| Deposits | unique transaction hash; each hash is verified on the blockchain for free (public BSC RPC nodes, no API key) — USDT to the company address, amount; optional auto-credit |
 | Payouts | admin sends USDT from the company wallet, then approves and pastes the payout hash (shown to the member). No wallet key is ever on the server |
 | Login protection | 5 wrong passwords -> 15 minute lock (per e-mail + IP), tokens expire after 7 days, reset signs out every device |
 | Backups | nightly `app:backup` (database + KYC files), keeps the newest 14, `app:restore` to a spare database to test |

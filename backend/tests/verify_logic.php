@@ -599,9 +599,9 @@ try {
     $fake = function ($body, int $status = 200) { Http::swap(new Illuminate\Http\Client\Factory()); Http::fake(['*' => Http::response($body, $status)]); };
     $HASH = fn (int $i) => '0x' . str_pad((string) $i, 64, 'a', STR_PAD_LEFT);
 
-    config(['services.chain.key' => '']);
-    eq('no API key -> unchecked (manual review)', ChainVerifier::check($HASH(1), '10', $COMPANY)['status'], 'unchecked');
-    config(['services.chain.key' => 'test-key']);
+    config(['services.chain.rpc_urls' => []]);
+    eq('no RPC endpoint configured -> unchecked (manual review)', ChainVerifier::check($HASH(1), '10', $COMPANY)['status'], 'unchecked');
+    config(['services.chain.rpc_urls' => ['http://fake-bsc-node.test']]);
     eq('a malformed hash is refused without calling the API', ChainVerifier::check('0x123', '10', $COMPANY)['status'], 'failed');
     $fake($receipt('10.00'));
     $r = ChainVerifier::check($HASH(2), '10', $COMPANY);

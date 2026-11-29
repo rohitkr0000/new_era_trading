@@ -6,13 +6,16 @@ use App\Support\Money;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Confirms a USDT (BEP20) deposit on the blockchain through the Etherscan V2 API (chainid 56 = BNB Smart Chain):
- * the transaction must have succeeded and contain a USDT Transfer to the company deposit address.
+ * Confirms a USDT (BEP20) deposit directly on the blockchain — calling eth_getTransactionReceipt on a free,
+ * public BNB Smart Chain RPC node (no API key, no paid plan: Etherscan's free tier stopped covering BSC, so
+ * this talks to the chain itself instead). Several nodes are tried in order per call, so one being
+ * slow/unreachable doesn't block verification. The transaction must have succeeded and contain a USDT
+ * Transfer to the company deposit address.
  * Returns ['status' => verified|mismatch|failed|unchecked, 'amount' => ?string, 'from' => ?string (sender wallet), 'note' => string].
  *   verified  — the hash is real and at least $claimed arrived at our address
  *   mismatch  — real transfer to us, but less than claimed (amount = what really arrived)
  *   failed    — hash not found / failed / no USDT transfer to our address
- *   unchecked — no API key configured or the API could not be reached (decide by hand / retry later)
+ *   unchecked — no RPC node configured, or none could be reached (decide by hand / retry later)
  */
 class ChainVerifier
 {
@@ -20,26 +23,32 @@ class ChainVerifier
 
     public static function enabled(): bool
     {
-        return (bool) config('services.chain.key');
+        return (bool) config('services.chain.rpc_urls');
     }
 
     public static function check(string $txid, string $claimed, string $companyAddress): array
     {
-        if (! self::enabled()) return self::res('unchecked', null, 'On-chain check is off (no API key) — verify manually.');
+        $urls = config('services.chain.rpc_urls');
+        if (! $urls) return self::res('unchecked', null, 'On-chain check is off (no RPC endpoint configured) — verify manually.');
         $txid = trim($txid);
         if (! preg_match('/^0x[0-9a-fA-F]{64}$/', $txid)) return self::res('failed', null, 'Not a valid transaction hash.');
 
-        try {
-            $r = Http::timeout(8)->retry(1, 300, throw: false)->get(config('services.chain.api'), [
-                'chainid' => config('services.chain.chain_id'), 'module' => 'proxy', 'action' => 'eth_getTransactionReceipt',
-                'txhash' => $txid, 'apikey' => config('services.chain.key'),
-            ]);
-        } catch (\Throwable $e) {
-            return self::res('unchecked', null, 'Blockchain API unreachable: ' . $e->getMessage());
+        $rc = null;
+        $gotResponse = false;
+        foreach ($urls as $url) {
+            try {
+                $r = Http::timeout(8)->post($url, ['jsonrpc' => '2.0', 'method' => 'eth_getTransactionReceipt', 'params' => [$txid], 'id' => 1]);
+            } catch (\Throwable $e) {
+                continue;   // try the next node
+            }
+            if (! $r->ok()) continue;
+            $body = $r->json();
+            if (! is_array($body) || ! array_key_exists('result', $body)) continue;   // malformed / rate-limited: try the next node
+            $rc = $body['result'];
+            $gotResponse = true;
+            break;
         }
-        if (! $r->ok()) return self::res('unchecked', null, 'Blockchain API returned HTTP ' . $r->status() . '.');
-
-        $rc = $r->json('result');
+        if (! $gotResponse) return self::res('unchecked', null, 'No blockchain node could be reached right now — it will be re-checked automatically.');
         if (! is_array($rc)) return self::res('unchecked', null, 'Transaction not found on the blockchain yet — it will be re-checked automatically.');
         if (($rc['status'] ?? '') !== '0x1') return self::res('failed', null, 'The transaction failed on-chain.');
 

@@ -79,7 +79,7 @@ class CheckProductionCommand extends Command
             $this->add('FAIL', 'Database', $e->getMessage());
         }
 
-        $this->ok((bool) config('services.chain.key'), 'On-chain deposit check (ETHERSCAN_API_KEY)', 'without it every deposit must be checked by hand on bscscan.com', 'WARN');
+        $this->ok((bool) config('services.chain.rpc_urls'), 'On-chain deposit check (CHAIN_RPC_URLS)', 'without it every deposit must be checked by hand on bscscan.com', 'WARN');
 
         $hb = cache('net.scheduler.last');
         $this->ok($hb && Carbon::parse($hb)->gt(now()->subMinutes(30)), 'Scheduler ran in the last 30 minutes (daily ROI)', 'add the cron line: * * * * * php artisan schedule:run', 'WARN');

@@ -26,7 +26,7 @@ Artisan::command('net:stats', function (\App\Services\Snapshot $snap) {
 })->purpose('Refresh team size / business per member (leaderboard)');
 
 Artisan::command('net:verify-deposits', function (WalletService $wallet) {
-    if (! \App\Services\ChainVerifier::enabled()) { $this->line('On-chain check is off (no ETHERSCAN_API_KEY).'); return; }
+    if (! \App\Services\ChainVerifier::enabled()) { $this->line('On-chain check is off (no CHAIN_RPC_URLS).'); return; }
     $ids = DB::table('deposits')->where('status', 'pending')->where(fn ($q) => $q->whereNull('verified')->orWhere('verified', 'unchecked'))
         ->where('created_at', '>', now()->subDays(3))->orderBy('id')->limit(50)->pluck('id');
     foreach ($ids as $id) { $r = $wallet->verifyDeposit($id); $this->line("deposit #$id: " . ($r['status'] ?? '-')); }

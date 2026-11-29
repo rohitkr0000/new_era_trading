@@ -35,13 +35,17 @@ return [
         ],
     ],
 
-    // On-chain deposit verification (Etherscan API V2 covers BNB Smart Chain with chainid=56). Leave the key empty to verify by hand.
+    // On-chain deposit verification, direct against free public BNB Smart Chain RPC nodes (no API key needed —
+    // Etherscan's free tier stopped covering BSC, so this calls eth_getTransactionReceipt straight on the chain
+    // instead). Several nodes are tried in order so one being slow/rate-limited doesn't stop verification.
     'chain' => [
-        'key'      => env('ETHERSCAN_API_KEY'),
         'chain_id' => (int) env('CHAIN_ID', 56),
         'usdt'     => env('USDT_CONTRACT', '0x55d398326f99059fF775485246999027B3197955'),   // USDT (BEP20)
         'decimals' => (int) env('USDT_DECIMALS', 18),
-        'api'      => env('CHAIN_API_URL', 'https://api.etherscan.io/v2/api'),
+        'rpc_urls' => array_values(array_filter(array_map('trim', explode(',', env(
+            'CHAIN_RPC_URLS',
+            'https://bsc-dataseed.binance.org/,https://bsc.publicnode.com,https://rpc.ankr.com/bsc,https://bsc-dataseed1.defibit.io/'
+        ))))),
     ],
 
 ];
