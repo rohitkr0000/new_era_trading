@@ -71,7 +71,7 @@ class CompoundService
     public function accrue(?Carbon $now = null): int
     {
         $now ??= Carbon::now();
-        $today = $this->today($now);
+        $today = $this->plan->creditBoundary($now)->toDateString();   // respects roiCreditHour — same release moment as PlanEngine::accrue()
         $done = 0;
         $ids = DB::table('users')->where('role', 'member')->whereNotNull('compound_through')->where('compound_through', '<', $today)
             ->whereIn('id', DB::table('compound_lots')->where('days_left', '>', 0)->select('user_id'))->pluck('id');

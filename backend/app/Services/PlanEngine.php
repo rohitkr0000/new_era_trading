@@ -44,6 +44,23 @@ class PlanEngine
     }
 
     /**
+     * The calendar-day boundary up to which a completed trading day's ROI/compounding interest is released.
+     * Normally this is just "today" (so yesterday's completed day is released right after midnight) — but it
+     * stays rolled back to "yesterday" for anyone checking before roiCreditHour (company timezone) that day,
+     * so every member is released at the same configurable wall-clock moment instead of always at 00:00.
+     * Shared with CompoundService so both engines release on the same schedule.
+     */
+    public function creditBoundary(?Carbon $now = null): Carbon
+    {
+        $s = Settings::all();
+        $hour = max(0, min(23, (int) ($s['roiCreditHour'] ?? 0)));
+        $local = ($now ?? Carbon::now())->copy()->setTimezone($s['timezone']);
+        $today = $local->copy()->startOfDay();
+        if ($local->lt($today->copy()->setTime($hour, 0))) $today = $today->subDay();
+        return $today;
+    }
+
+    /**
      * Direct/retopup/level income that would go to a sponsor or upline who isn't active (no package bought yet,
      * or blocked) is never credited to anyone — this logs it as a deduction instead, so it shows up as money the
      * company kept rather than silently vanishing. $inactiveUserId is who would have earned it.
@@ -330,9 +347,10 @@ class PlanEngine
 
     /**
      * Credits every ROI calendar day that is due (only trading days pay), back-dated to the day it was earned.
-     * Every member is credited at the same wall-clock moment (just after midnight, company timezone) regardless
-     * of what time of day they bought — a package bought at 11 PM and one bought at 1 AM both earn their first
-     * day at the next midnight, same as CompoundService's compounding packages.
+     * Every member is credited at the same wall-clock moment (roiCreditHour, company timezone — just after
+     * midnight by default) regardless of what time of day they bought — a package bought at 11 PM and one
+     * bought at 1 AM both earn their first day at the same release moment, same as CompoundService's
+     * compounding packages.
      * Level income is NOT paid on ROI — it is paid on investments (see invest()). Idempotent — safe to run as often as you like.
      */
     public function accrue(): int
@@ -340,7 +358,7 @@ class PlanEngine
         $s = Settings::all();
         $tz = $s['timezone'];
         $now = Carbon::now();
-        $today = $now->copy()->setTimezone($tz)->startOfDay();
+        $today = $this->creditBoundary($now);
         $credits = 0;
 
         // simple-interest packages only; compounding packages are run by CompoundService below

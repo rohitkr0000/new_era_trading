@@ -111,7 +111,7 @@ class AdminController extends Controller
             'levelPct' => 'array|max:30', 'levelPct.*' => 'numeric|min:0|max:100', 'capNonWorking' => 'numeric|min:0', 'capWorking' => 'numeric|min:0', 'capDirectsRequired' => 'integer|min:0|max:100', 'levelUnlockPerLevel' => 'boolean', 'joinMultiple' => 'numeric|min:1', 'capMode' => 'in:business,directs', 'capBusinessMultiple' => 'numeric|min:0|max:100',
             'minJoin' => 'numeric|min:1', 'minWithdraw' => 'numeric|min:0', 'withdrawMultiple' => 'numeric|min:0', 'withdrawFeePct' => 'numeric|min:0|max:100', 'p2pFeePct' => 'numeric|min:0|max:100', 'minTransfer' => 'numeric|min:0',
             'withdrawStart' => 'integer|min:0|max:23', 'withdrawEnd' => 'integer|min:1|max:24', 'receiptHours' => 'integer|min:1|max:720',
-            'tradingDays' => 'array', 'tradingDays.*' => 'integer|min:0|max:6', 'timezone' => 'timezone', 'minDeposit' => 'numeric|min:0',
+            'tradingDays' => 'array', 'tradingDays.*' => 'integer|min:0|max:6', 'roiCreditHour' => 'integer|min:0|max:23', 'timezone' => 'timezone', 'minDeposit' => 'numeric|min:0',
             'depositNetwork' => 'string|max:60', 'depositAddress' => ['string', 'max:120', 'regex:/^0x[0-9a-fA-F]{40}$/'],
             'emailVerifyRequired' => 'boolean', 'kycRequired' => 'boolean', 'autoApproveDeposits' => 'boolean',
         ]);
