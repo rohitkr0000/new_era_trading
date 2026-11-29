@@ -29,7 +29,8 @@ return [
     'withdrawEnd'      => 14,     // 2 PM
     'receiptHours'     => 24,
     'tradingDays'      => [1, 2, 3, 4, 5], // Mon–Fri (0 = Sunday)
-    'roiCreditHour'    => 0,      // hour (0–23, company timezone) a completed trading day's ROI/compounding interest is released; 0 = right after midnight
+    'roiCreditHour'    => 0,      // hour (0–23, company timezone) a completed trading day's ROI/compounding interest is released; 0:00 = right after midnight
+    'roiCreditMinute'  => 0,      // minute (0–59) within that hour
     'timezone'         => 'Asia/Kolkata',
     'tzLabel'          => 'IST',
     'minDeposit'       => 5,

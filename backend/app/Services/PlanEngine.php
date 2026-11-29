@@ -54,9 +54,10 @@ class PlanEngine
     {
         $s = Settings::all();
         $hour = max(0, min(23, (int) ($s['roiCreditHour'] ?? 0)));
+        $minute = max(0, min(59, (int) ($s['roiCreditMinute'] ?? 0)));
         $local = ($now ?? Carbon::now())->copy()->setTimezone($s['timezone']);
         $today = $local->copy()->startOfDay();
-        if ($local->lt($today->copy()->setTime($hour, 0))) $today = $today->subDay();
+        if ($local->lt($today->copy()->setTime($hour, $minute))) $today = $today->subDay();
         return $today;
     }
 
