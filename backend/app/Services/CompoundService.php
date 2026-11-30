@@ -26,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  * can also withdraw a still-running order early, at the value it has reached so far (its principal lot plus
  * whatever pending_interest had accumulated), forfeiting the rest of that cycle's growth.
  * Saturday and Sunday are not trading days: no interest, and the lot does not age.
+ * The purchase day itself is trading day 1 (if it's a trading day) — released at the admin's configured
+ * roiCreditHour, the same moment as every other day, not the day after. See openLot()'s compound_through
+ * initialisation and the "created_on > $ds" checks in accrueUser().
  *
  * Pending interest is a balance on paper. It is not realised income until it is paid out — via decideInterest()
  * "transfer", or via withdrawOrder() — so only paid-out interest is trimmed to the earning cap. withdrawOrder()
@@ -55,8 +58,11 @@ class CompoundService
             'user_id' => $userId, 'order_id' => $orderId, 'amount' => Money::r($amount), 'is_principal' => true,
             'created_on' => $today, 'days_left' => $cycle,
         ]);
-        // days before the first lot never existed: start counting from the purchase day
-        DB::table('users')->where('id', $userId)->whereNull('compound_through')->update(['compound_through' => $today]);
+        // a member's very first lot ever starts the clock one day early, so their purchase day itself is
+        // trading day 1 (released at the usual roiCreditHour, same as every day after it) — see accrueUser().
+        // A later lot, bought once compound_through is already ticking, just rides the existing clock: its own
+        // created_on still keeps it from earning before its own purchase day (see the "> $ds" checks below).
+        DB::table('users')->where('id', $userId)->whereNull('compound_through')->update(['compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
     }
 
     /** Live balance of the member's compounding lots, plus any matured orders waiting on a withdraw/re-compound decision. */
@@ -105,7 +111,7 @@ class CompoundService
                 // group the day's earning lots by the order they belong to — each compounding order grows on its own
                 $groups = [];
                 foreach ($lots as $l) {
-                    if ($l['days_left'] <= 0 || $l['created_on'] >= $ds) continue;   // lots created today start earning tomorrow
+                    if ($l['days_left'] <= 0 || $l['created_on'] > $ds) continue;   // a lot never earns before its own purchase day
                     $groups[(int) ($l['order_id'] ?? 0)][] = $l['id'];
                 }
                 if (! $groups) continue;
@@ -126,7 +132,7 @@ class CompoundService
                     // age this order's lot; if its principal has just finished its cycle, freeze the whole order
                     $maturedNow = false;
                     foreach ($lots as &$l) {
-                        if ((int) ($l['order_id'] ?? 0) !== $groupKey || $l['days_left'] <= 0 || $l['created_on'] >= $ds) continue;
+                        if ((int) ($l['order_id'] ?? 0) !== $groupKey || $l['days_left'] <= 0 || $l['created_on'] > $ds) continue;
                         $l['days_left']--;
                         DB::table('compound_lots')->where('id', $l['id'])->update(['days_left' => $l['days_left']]);
                         if ($l['is_principal']) {

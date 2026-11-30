@@ -418,17 +418,15 @@ try {
     $orderB = DB::table('orders')->where('user_id', $CB->id)->where('option', 'Compounding')->first();
     eq('a compounding package is a lot, not cash ROI', DB::table('compound_lots')->where('user_id', $CA->id)->count(), 1);
     eq('its order is ref CMP-…', str_starts_with($orderA->ref, 'CMP-'), true);
-    $comp->accrue();
-    eq('the purchase day itself earns nothing', DB::table('compound_ledger')->where('user_id', $CA->id)->count(), 0);
+
+    $comp->accrue();                                            // same day, right away — the purchase day itself is day 1
+    $r1 = DB::table('compound_ledger')->where('user_id', $CA->id)->orderBy('day')->first();
+    check('day 1 (the purchase day itself): $100 opening, +$5.00 interest — it does NOT auto-fold, so the base (closing) is unchanged', Money::r($r1->opening) === '100.00' && Money::r($r1->interest) === '5.00' && Money::r($r1->closing) === '100.00', json_encode($r1));
+    eq('…it just sits as this order\'s pending_interest', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '5.00');
+    eq('…and the principal lot itself has not moved', Money::r(DB::table('compound_lots')->where('order_id', $orderA->id)->where('days_left', '>', 0)->value('amount')), '100.00');
     $beforeAcc = DB::table('ledger')->where('user_id', $CA->id)->where('type', 'roi')->count();
     $plan->accrue();
     eq('the simple-interest job skips compounding packages', DB::table('ledger')->where('user_id', $CA->id)->where('type', 'roi')->count(), $beforeAcc);
-
-    $runDays('2026-11-17', '2026-11-17');                        // Tuesday = day 1
-    $r1 = DB::table('compound_ledger')->where('user_id', $CA->id)->orderBy('day')->first();
-    check('day 1: $100 opening, +$5.00 interest — it does NOT auto-fold, so the base (closing) is unchanged', Money::r($r1->opening) === '100.00' && Money::r($r1->interest) === '5.00' && Money::r($r1->closing) === '100.00', json_encode($r1));
-    eq('…it just sits as this order\'s pending_interest', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '5.00');
-    eq('…and the principal lot itself has not moved', Money::r(DB::table('compound_lots')->where('order_id', $orderA->id)->where('days_left', '>', 0)->value('amount')), '100.00');
 
     throws('decideInterest refuses an unknown action', fn () => $comp->decideInterest($CA->id, $orderA->id, 'nonsense'), 'transfer to income wallet');
     $comp->decideInterest($CA->id, $orderA->id, 'compound');
@@ -436,7 +434,7 @@ try {
     eq('…and the pending bucket resets to 0', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '0.00');
     throws('nothing left to decide on right after folding', fn () => $comp->decideInterest($CA->id, $orderA->id, 'compound'), 'No interest has accumulated');
 
-    $runDays('2026-11-18', '2026-11-18');                        // day 2 — interest now compounds on the bigger $105 base
+    $runDays('2026-11-17', '2026-11-17');                        // day 2 — interest now compounds on the bigger $105 base
     $r2 = DB::table('compound_ledger')->where('user_id', $CA->id)->orderBy('day')->get()[1];
     check('day 2: $105 base -> +$5.25 interest', Money::r($r2->opening) === '105.00' && Money::r($r2->interest) === '5.25', json_encode($r2));
     $beforeWallet = Money::r(User::find($CA->id)->wallet);
@@ -445,21 +443,24 @@ try {
     eq('wallet increased by exactly that', Money::r(User::find($CA->id)->fresh()->wallet), Money::add($beforeWallet, '5.25'));
     eq('the principal lot is unaffected by a transfer', Money::r(DB::table('compound_lots')->where('order_id', $orderA->id)->where('days_left', '>', 0)->value('amount')), '105.00');
 
-    $runDays('2026-11-19', '2026-11-19');                        // day 3 — base is still $105 (last decision was "transfer", not "compound")
+    $runDays('2026-11-18', '2026-11-18');                        // day 3 — base is still $105 (last decision was "transfer", not "compound")
     $r3 = DB::table('compound_ledger')->where('user_id', $CA->id)->orderBy('day')->get()[2];
     check('day 3: base still $105 -> +$5.25 again (a transfer does not grow the base)', Money::r($r3->opening) === '105.00' && Money::r($r3->interest) === '5.25', json_encode($r3));
 
-    $runDays('2026-11-20', '2026-11-20');                        // day 4 (Friday) — left undecided, piles onto day 3's pending
+    $runDays('2026-11-19', '2026-11-19');                        // day 4 — left undecided, piles onto day 3's pending
     eq('day 3 + day 4 pending interest piles up together: $5.25 + $5.25 = $10.50', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '10.50');
+
+    $runDays('2026-11-20', '2026-11-20');                        // day 5 (Friday) — another undecided day piles on top
+    eq('day 5 piles on another $5.25: $10.50 + $5.25 = $15.75', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '15.75');
 
     $before = DB::table('compound_ledger')->where('user_id', $CA->id)->count();
     $runDays('2026-11-21', '2026-11-22');                        // Saturday + Sunday
     eq('Saturday and Sunday: no interest is calculated', DB::table('compound_ledger')->where('user_id', $CA->id)->count(), $before);
-    eq('...and the lot did not age', (int) DB::table('compound_lots')->where('order_id', $orderA->id)->where('days_left', '>', 0)->value('days_left'), 21);
-    eq('…nor did the weekend touch the still-undecided pending interest', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '10.50');
+    eq('...and the lot did not age', (int) DB::table('compound_lots')->where('order_id', $orderA->id)->where('days_left', '>', 0)->value('days_left'), 20);
+    eq('…nor did the weekend touch the still-undecided pending interest', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '15.75');
 
-    // leave day 3's $5.25 undecided and run all the way to maturity — nothing is lost, it just gets swept in
-    $runDays('2026-11-23', '2026-12-21');                        // through trading day 25 (Monday 21 Dec)
+    // leave days 3-5's pending undecided and run all the way to maturity — nothing is lost, it just gets swept in
+    $runDays('2026-11-23', '2026-12-21');                        // through trading day 25 (Friday 18 Dec — one trading day earlier than before, since day 1 is now the purchase day)
     $rows = DB::table('compound_ledger')->where('user_id', $CA->id)->orderBy('day')->get();
     eq('25 trading days were processed', $rows->count(), 25);
     $orderA = DB::table('orders')->where('id', $orderA->id)->first();
@@ -536,10 +537,9 @@ try {
     $plan->invest($CE->id, 100, 'Compounding');
     $orderE0 = DB::table('orders')->where('user_id', $CE->id)->where('option', 'Compounding')->first();
     throws('withdrawing before any growth has accrued is refused (it would forfeit the $100 principal for $0)', fn () => $comp->withdrawOrder($CE->id, $orderE0->id), 'the principal itself is not paid out');
-    at($earlyMon->copy()->addDay()->format('Y-m-d') . ' 06:30:00');   // Tuesday = day 1: $100 -> $105
-    $comp->accrue();
+    $comp->accrue();                                            // same day, right away — day 1 is the purchase day itself: $100 -> $105
     $orderE = DB::table('orders')->where('user_id', $CE->id)->where('option', 'Compounding')->first();
-    check('still running after just 1 day', $orderE->status === 'running', $orderE->status);
+    check('still running after day 1', $orderE->status === 'running', $orderE->status);
     $wdE = $comp->withdrawOrder($CE->id, $orderE->id);
     check('early withdrawal reports the value reached so far (~$105), forfeiting the rest of the cycle', abs($wdE['value'] - 105.0) < 0.01, json_encode($wdE));
     eq('only the $5 growth is credited as roi — the $100 principal is not paid out', $wdE['growthCredited'], '5.00');
