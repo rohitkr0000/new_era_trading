@@ -202,13 +202,36 @@ class MemberController extends Controller
     {
         $u = $this->member($request);
         $d = $request->validate(['name' => 'required|string|max:120', 'phone' => ['required', 'string', 'regex:/^\d{10}$/'], 'country' => 'nullable|string|max:60',
-            'city' => 'nullable|string|max:80', 'usdtAddress' => 'nullable|string|max:120'], ['phone.regex' => 'Enter a valid 10-digit mobile number (digits only).']);
+            'city' => 'nullable|string|max:80'], ['phone.regex' => 'Enter a valid 10-digit mobile number (digits only).']);
         $key = Phone::key($d['phone'] ?? '');
         if ($key === null) throw new PlanException('Enter a valid 10-digit mobile number (digits only).');
         if (\App\Models\User::where('phone_key', $key)->where('id', '!=', $u->id)->exists()) throw new PlanException('This mobile number is already registered.');
         $u->phone_key = $key;
-        $u->fill(['name' => trim($d['name']), 'phone' => $d['phone'], 'country' => $d['country'] ?? null, 'city' => $d['city'] ?? null, 'usdt_address' => $d['usdtAddress'] ?? null])->save();
-        Audit::log('profile.update', $u, 'user#' . $u->id, ['payoutAddress' => $d['usdtAddress'] ?? null]);
+        // the payout wallet address is NOT changed here — see walletAddressOtp()/walletAddress() below, which require an e-mailed code
+        $u->fill(['name' => trim($d['name']), 'phone' => $d['phone'], 'country' => $d['country'] ?? null, 'city' => $d['city'] ?? null])->save();
+        Audit::log('profile.update', $u, 'user#' . $u->id);
+        return response()->json(['ok' => true]);
+    }
+
+    /** Step 1 of changing the payout wallet address: e-mail a one-time code bound to the new address. */
+    public function walletAddressOtp(Request $request, OtpService $otp): JsonResponse
+    {
+        $u = $this->member($request);
+        $d = $request->validate(['usdtAddress' => 'required|string|max:120']);
+        $otp->send($u, 'wallet-address', 'payout wallet address change', OtpService::context(strtolower(trim($d['usdtAddress']))));
+        return response()->json(['ok' => true, 'sentTo' => preg_replace('/(?<=.).(?=[^@]*@)/', '*', $u->email)]);
+    }
+
+    /** Step 2: the e-mailed code must match the exact new address requested in step 1. */
+    public function walletAddress(Request $request, OtpService $otp): JsonResponse
+    {
+        $u = $this->member($request);
+        $d = $request->validate(['usdtAddress' => 'required|string|max:120', 'otp' => 'required|string']);
+        $address = trim($d['usdtAddress']);
+        $otp->verify($u, 'wallet-address', trim($d['otp']), OtpService::context(strtolower($address)));
+        $u->usdt_address = $address;
+        $u->save();
+        Audit::log('profile.wallet-address-change', $u, 'user#' . $u->id, ['payoutAddress' => $address]);
         return response()->json(['ok' => true]);
     }
 

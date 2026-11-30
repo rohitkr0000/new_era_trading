@@ -317,7 +317,10 @@
     transferToMember: function (fromId, toCode, amount, pin, otp, source) { return write('POST', '/member/transfer', { toCode: toCode, amount: Number(amount), source: source || 'purchase', pin: pin, otp: otp }); },
     requestWithdrawalOtp: function (amount, method, account, pin) { return req('POST', '/member/withdrawals/otp', { amount: Number(amount), method: method, account: account, pin: pin }); },
     requestWithdrawal: function (userId, amount, method, account, pin, otp) { return write('POST', '/member/withdrawals', { amount: Number(amount), method: method, account: account, pin: pin, otp: otp }); },
-    updateProfile: function (id, p) { return write('PUT', '/member/profile', { name: p.name, phone: p.phone, country: p.country, city: p.city, usdtAddress: p.usdtAddress }); },
+    updateProfile: function (id, p) { return write('PUT', '/member/profile', { name: p.name, phone: p.phone, country: p.country, city: p.city }); },
+    // wallet (payout) address change is a 2-step flow: an OTP is e-mailed first, bound to the exact new address, then sent together with it
+    requestWalletAddressOtp: function (usdtAddress) { return req('POST', '/account/wallet-address/otp', { usdtAddress: usdtAddress }); },
+    changeWalletAddress: function (usdtAddress, otp) { return write('PUT', '/account/wallet-address', { usdtAddress: usdtAddress, otp: otp }); },
     // password change is a 2-step flow: an OTP is e-mailed first, then it is sent together with the old + new password
     forgotPassword: function (email) { return req('POST', '/password/forgot', { email: email }); },
     resetPassword: function (email, otp, password) { return req('POST', '/password/reset', { email: email, otp: otp, password: password }); },

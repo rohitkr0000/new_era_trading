@@ -30,6 +30,8 @@ Route::middleware(['auth:sanctum', 'throttle:user', 'forget.snapshot'])->group(f
     Route::get('/bootstrap', [MemberController::class, 'bootstrap']);
     Route::post('/account/password/otp', [MemberController::class, 'passwordOtp'])->middleware('throttle:otp-request');
     Route::put('/account/password', [MemberController::class, 'password'])->middleware('throttle:otp-confirm');
+    Route::post('/account/wallet-address/otp', [MemberController::class, 'walletAddressOtp'])->middleware('throttle:otp-request');
+    Route::put('/account/wallet-address', [MemberController::class, 'walletAddress'])->middleware('throttle:otp-confirm');
     Route::post('/account/email/otp', [MemberController::class, 'emailOtp'])->middleware('throttle:otp-request');
     Route::post('/account/email/verify', [MemberController::class, 'emailVerify'])->middleware('throttle:otp-confirm');
 

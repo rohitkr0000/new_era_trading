@@ -15,18 +15,52 @@
           M.field('Mobile', '<input name="phone" type="tel" inputmode="numeric" maxlength="10" value="' + M.esc(me.phone || '') + '" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,10)">', 'Exactly 10 digits, no country code or symbols.') +
           M.field('Country', '<select name="country"><option value="">Select country</option>' + COUNTRIES.map(function (c) { return '<option' + (me.country === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>') +
           M.field('City', '<input name="city" value="' + M.esc(me.city || '') + '">') +
-          '<div class="span2">' + M.field('USDT BEP20 (BSC) address', '<input name="usdt" value="' + M.esc(me.usdtAddress || '') + '" placeholder="0x…">', 'Used to prefill your withdrawals.') + '</div>' +
           '<div class="span2"><button class="mbtn gold" type="submit">' + M.icon('check') + 'Save changes</button></div></form>', { icon: 'user' }) +
         M.card('Account summary', '<div class="m-profile"><span class="m-av xl">' + M.esc(UI.initials(me.name)) + '</span><b>' + M.esc(me.name) + '</b><small>' + M.esc(me.code) + ' · #' + Store.positions(me.id).team.pos + ' by team · #' + Store.positions(me.id).business.pos + ' by business</small></div>' +
           '<ul class="m-kv"><li><span>Status</span>' + M.badge(me.invested > 0 ? 'Active' : 'Inactive') + '</li><li><span>Invested</span><b>' + M.money(me.invested || 0) + '</b></li><li><span>Earning cap</span><b>' + Store.capInfo(me.id).mult + 'X · ' + (Store.isWorking(me.id) ? 'working' : 'non-working') + '</b></li>' +
           '<li><span>Sponsor</span><b>' + (sp ? M.esc(sp.name) + ' · ' + M.esc(sp.code) : 'Company') + '</b></li>' +
           '<li><span>Joined</span><b>' + M.date(me.joined) + '</b></li><li><span>Transaction PIN</span>' + (Store.hasPin(me.id) ? M.badge('Set', 'ok') : '<a href="#/account/pin">' + M.badge('Not set', 'warn') + '</a>') + '</li></ul>', { icon: 'shield' }) +
+        M.card('Payout wallet address', '<div class="m-alert" hidden id="waErr"></div>' +
+          '<p class="m-muted" style="margin-top:0">Current address: <b>' + (me.usdtAddress ? M.esc(me.usdtAddress) : '<i>not set</i>') + '</b>. Changing it needs a one-time code e-mailed to you, so no one else can redirect your withdrawals.</p>' +
+          '<div id="waStep1" class="m-form">' + M.field('New USDT BEP20 (BSC) address', '<input id="waAddr" placeholder="0x…" value="' + M.esc(me.usdtAddress || '') + '">') +
+          '<button class="mbtn gold block" id="waSend" type="button">' + M.icon('shield') + 'Send verification code to my e-mail</button></div>' +
+          '<form id="waForm" class="m-form" hidden>' +
+          '<div class="m-alert ok" id="waSent"></div>' +
+          M.field('Verification code (6 digits)', '<input name="otp" class="m-pin sm" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required placeholder="••••••">', 'The code expires in 10 minutes. <a href="#" id="waResend">Send a new code</a>') +
+          '<button class="mbtn gold block" type="submit">' + M.icon('key') + 'Confirm new address</button></form>', { icon: 'wallet' }) +
         '</div>';
       document.getElementById('prForm').onsubmit = function (e) {
         e.preventDefault();
-        Store.updateProfile(me.id, { name: this.name.value, phone: this.phone.value, country: this.country.value, city: this.city.value, usdtAddress: this.usdt.value }).then(function (r) {
+        Store.updateProfile(me.id, { name: this.name.value, phone: this.phone.value, country: this.country.value, city: this.city.value }).then(function (r) {
           if (!r.ok) return M.alert(document.getElementById('prErr'), r.error);
           M.toast('Profile updated'); ctx.refresh();
+        });
+      };
+      var waAl = document.getElementById('waErr'), waForm = document.getElementById('waForm'), waStep1 = document.getElementById('waStep1'), waAddr = document.getElementById('waAddr');
+      function waSendCode(btn) {
+        var addr = waAddr.value.trim();
+        if (!addr) return M.alert(waAl, 'Enter the new address.');
+        if (btn) btn.disabled = true;
+        Store.requestWalletAddressOtp(addr).then(function (r) {
+          if (btn) btn.disabled = false;
+          if (!r.ok) return M.alert(waAl, r.error);
+          M.alert(waAl, '', 'bad');
+          waStep1.hidden = true; waForm.hidden = false;
+          document.getElementById('waSent').textContent = 'A 6-digit code was sent to ' + (r.sentTo || '') + ' from New Era Trading. Check your inbox (and spam folder).';
+          waForm.otp.focus();
+        });
+      }
+      document.getElementById('waSend').onclick = function () { waSendCode(this); };
+      document.getElementById('waResend').onclick = function (e) { e.preventDefault(); waSendCode(null); };
+      waForm.onsubmit = function (e) {
+        e.preventDefault();
+        var btn = this.querySelector('button[type=submit]'); btn.disabled = true;
+        Store.changeWalletAddress(waAddr.value.trim(), this.otp.value.trim()).then(function (r) {
+          btn.disabled = false;
+          if (!r.ok) return M.alert(waAl, r.error);
+          waForm.reset(); waForm.hidden = true; waStep1.hidden = false;
+          M.alert(waAl, 'Payout wallet address updated.', 'ok');
+          ctx.refresh();
         });
       };
     }
