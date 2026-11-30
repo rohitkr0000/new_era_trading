@@ -729,10 +729,8 @@ try {
     DB::table('deposits')->insert(['user_id' => $rb, 'amount' => 100, 'txn_id' => '0xrisk-test', 'network' => 'USDT', 'status' => 'pending', 'verified' => 'mismatch', 'verify_note' => 'amount differs', 'created_at' => Carbon::now()]);
     check('a deposit that does not match the blockchain is flagged', in_array('deposit-mismatch', $codes($rb)));
     DB::table('withdrawals')->insert(['ref' => 'WRISK1', 'user_id' => $rb, 'amount' => 1500, 'fee' => 150, 'net' => 1350, 'method' => 'USDT', 'account' => '0x1', 'status' => 'pending', 'created_at' => Carbon::now()]);
-    DB::table('users')->where('id', $rb)->update(['kyc_status' => 'none']);
     $c2 = $codes($rb);
     check('a large pending withdrawal is flagged', in_array('big-withdrawal', $c2));
-    check('a pending withdrawal without approved KYC is flagged', in_array('no-kyc-withdrawal', $c2));
     DB::table('users')->where('id', $rb)->update(['blocked' => true]);
     check('a blocked member with a pending withdrawal is flagged', in_array('blocked-pending', $codes($rb)));
     DB::table('users')->where('id', $rb)->update(['blocked' => false]);

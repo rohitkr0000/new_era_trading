@@ -19,8 +19,8 @@ Any that is missing is generated randomly and printed once at the end of the see
 ## Structure
 ```
 index.html, login.html, register.html, forgot.html     public site
-user/dashboard.html                                    member hub (single page app, 28 pages: wallet, team, income, KYC ...)
-admin/                                                 dashboard, members, deposits, payouts, KYC, tickets, audit log, plan settings
+user/dashboard.html                                    member hub (single page app, 28 pages: wallet, team, income ...)
+admin/                                                 dashboard, members, deposits, payouts, tickets, audit log, plan settings
 
 css/        design (base, site, panel, member)
 js/data.js  API client (Store): reads a snapshot from /api/bootstrap, writes return Promises
@@ -65,15 +65,14 @@ as a manual re-invest from the income wallet; fully automatic compounding lots a
 ## Security & go-live features
 | Feature | How it works |
 |---|---|
-| E-mail OTP | 6 digits, stored hashed, valid 10 min, 5 attempts, 1 new code per 60 s. Used for: password change, **forgot password** (`forgot.html`), **e-mail verification** |
-| Welcome / withdrawal mails | registration, withdrawal request, approval / rejection (with the payout transaction hash), KYC result, password changed / reset |
-| Withdrawal gate | needs transaction PIN **+ verified e-mail + approved KYC** (switchable in Admin -> Plan Settings) and the Mon-Fri 10:00-14:00 IST window |
-| KYC | member uploads ID front/back + selfie (JPG/PNG/PDF, 4 MB each); stored outside the web folder; only admins can view (token needed), every view is logged; approve / reject with a reason |
+| E-mail OTP | 6 digits, stored hashed, valid 10 min, 5 attempts, 1 new code per 60 s. Used for: password change, **forgot password** (`forgot.html`), **e-mail verification**, **payout wallet address change** |
+| Welcome / withdrawal mails | registration, withdrawal request, approval / rejection (with the payout transaction hash), password changed / reset |
+| Withdrawal gate | needs transaction PIN **+ verified e-mail** (switchable in Admin -> Plan Settings) and the Mon-Fri 10:00-14:00 IST window |
 | Audit log | sign-ins (also failed), registrations, PIN / password changes, every money request and every admin action, with IP; passwords / PINs / codes are never stored. Admin -> Audit Log |
 | Deposits | unique transaction hash; each hash is verified on the blockchain for free (public BSC RPC nodes, no API key) — USDT to the company address, amount; optional auto-credit |
 | Payouts | admin sends USDT from the company wallet, then approves and pastes the payout hash (shown to the member). No wallet key is ever on the server |
 | Login protection | 5 wrong passwords -> 15 minute lock (per e-mail + IP), tokens expire after 7 days, reset signs out every device |
-| Backups | nightly `app:backup` (database + KYC files), keeps the newest 14, `app:restore` to a spare database to test |
+| Backups | nightly `app:backup` (database), keeps the newest 14, `app:restore` to a spare database to test |
 | Demo vs live | `DEMO_MODE=true` (development): demo logins, simulated joining payment, reset button. `DEMO_MODE=false` (live): none of them; money enters only through verified deposits |
 
 Sender of every mail: `New Era Trading <no-reply@neweratrading.net>`. In development `MAIL_MAILER=log` writes mails (and OTPs) to

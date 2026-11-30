@@ -70,7 +70,7 @@ class RiskService
         $out = [];
         foreach ([
             'balances', 'negative', 'overCap', 'roiTwice', 'roiDays', 'sameIp', 'sameWallet', 'badLogins', 'badPins', 'depositMismatch',
-            'bigWithdrawal', 'withdrawNoKyc', 'blockedPending', 'p2pPingPong', 'signupBurst',
+            'bigWithdrawal', 'blockedPending', 'p2pPingPong', 'signupBurst',
         ] as $rule) {
             foreach ($this->$rule($only) as $f) $out[] = $f;
         }
@@ -236,17 +236,6 @@ class RiskService
         return $out;
     }
 
-    /** DATA ERROR / BYPASS: a pending withdrawal from a member who has no approved KYC while KYC is required. */
-    private function withdrawNoKyc(?int $only): array
-    {
-        if (empty(Settings::get('kycRequired'))) return [];
-        $out = [];
-        foreach (DB::table('withdrawals as w')->join('users as u', 'u.id', '=', 'w.user_id')->where('w.status', 'pending')->where('u.kyc_status', '!=', 'approved')->when($only, fn ($q) => $q->where('u.id', $only))
-            ->limit(200)->get(['w.id', 'w.ref', 'w.user_id', 'w.amount', 'u.code']) as $w) {
-            $out[] = self::f($w->user_id, 'no-kyc-withdrawal', 'high', 'Withdrawal without approved KYC', "{$w->code}: withdrawal {$w->ref} ({$w->amount}) is pending but the member's KYC is not approved.", "nk:{$w->id}");
-        }
-        return $out;
-    }
 
     /** SUSPICIOUS: a blocked member that still has money waiting to be paid out. */
     private function blockedPending(?int $only): array

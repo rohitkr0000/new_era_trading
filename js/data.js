@@ -326,7 +326,6 @@
     resetPassword: function (email, otp, password) { return req('POST', '/password/reset', { email: email, otp: otp, password: password }); },
     requestEmailOtp: function () { return req('POST', '/account/email/otp'); },
     verifyEmail: function (otp) { return write('POST', '/account/email/verify', { otp: otp }); },
-    submitKyc: function (formData) { return req('POST', '/member/kyc', null, formData).then(function (r) { return r.ok ? boot().then(function () { return r; }) : r; }); },
     requestPasswordOtp: function () { return req('POST', '/account/password/otp'); },
     changePassword: function (id, oldPw, newPw, otp) { return write('PUT', '/account/password', { old: oldPw, new: newPw, otp: otp }); },
     setPin: function (id, newPin, oldPin) { return write('PUT', '/member/pin', { pin: String(newPin), old: oldPin ? String(oldPin) : null }); },
@@ -340,14 +339,6 @@
     processDeposit: function (id, status) { return write('POST', '/admin/deposits/' + id, { status: status }); },
     processWithdrawal: function (id, status, payoutTxid, note) { return write('POST', '/admin/withdrawals/' + id, { status: status, payoutTxid: payoutTxid || null, note: note || null }); },
     recheckDeposit: function (id) { return write('POST', '/admin/deposits/' + id + '/recheck'); },
-    kycList: function () { return req('GET', '/admin/kyc'); },
-    kycReview: function (id, status, note) { return req('POST', '/admin/kyc/' + id, { status: status, note: note || null }); },
-    // KYC documents need the bearer token, so they are fetched as a blob and shown through an object URL
-    kycFileUrl: function (id, which) {
-      return fetch(API + '/admin/kyc/' + id + '/file/' + which, { headers: { Authorization: 'Bearer ' + getToken() } })
-        .then(function (r) { if (!r.ok) throw new Error('not found'); return r.blob(); })
-        .then(function (b) { return URL.createObjectURL(b); });
-    },
     auditLog: function (params) {
       var q = Object.keys(params || {}).filter(function (k) { return params[k]; }).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
       return req('GET', '/admin/audit' + (q ? '?' + q : ''));

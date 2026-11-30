@@ -97,7 +97,7 @@
     if (!Store.isDemo()) {
       document.getElementById('amountField').hidden = true; form.amount.disabled = true;
       var live = document.createElement('p'); live.className = 'muted small';
-      live.textContent = 'After signing up: verify your e-mail, complete KYC, deposit USDT, then activate a package (from $' + (S.minJoin || 5) + ', in multiples of $' + (S.joinMultiple || 5) + ').';
+      live.textContent = 'After signing up: verify your e-mail, deposit USDT, then activate a package (from $' + (S.minJoin || 5) + ', in multiples of $' + (S.joinMultiple || 5) + ').';
       document.getElementById('amountField').after(live);
     }
     // joining amount (plan: minimum joining $5)

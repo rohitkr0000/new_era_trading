@@ -45,8 +45,6 @@ class AppServiceProvider extends ServiceProvider
             'otp-request'  => [10, $user],   // asking for an e-mailed code (transfer / withdrawal / e-mail / password)
             'otp-confirm'  => [20, $user],   // the step that spends the code (transfer, withdrawal, verify, password change)
             'lookup'       => [40, $user],   // member-ID name check for P2P
-            'kyc'          => [6, $user],
-            'admin-file'   => [120, $user],
             'admin-action' => [20, $user],
         ];
         foreach ($limits as $name => [$perMinute, $key]) {

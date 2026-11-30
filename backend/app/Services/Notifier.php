@@ -119,10 +119,4 @@ class Notifier
         self::send($from, 'You sent ' . $c . $amount . ' to ' . $to->code, 'transfer', $data + ['sent' => true, 'other' => $to->name . ' (' . $to->code . ')']);
         self::send($to, 'You received ' . $c . $net . ' from ' . $from->code, 'transfer', $data + ['sent' => false, 'other' => $from->name . ' (' . $from->code . ')']);
     }
-
-    /** KYC decision. */
-    public static function kycResult(User $u, bool $approved, ?string $note): void
-    {
-        self::send($u, $approved ? 'Your KYC is approved' : 'Your KYC needs attention', 'kyc-status', ['approved' => $approved, 'note' => $note]);
-    }
 }

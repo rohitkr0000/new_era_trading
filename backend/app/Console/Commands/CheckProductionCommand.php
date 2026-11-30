@@ -73,7 +73,6 @@ class CheckProductionCommand extends Command
             $this->ok(User::where('code', 'NET1001')->exists(), 'Company root account NET1001 exists', 'run php artisan app:install');
             $s = Settings::all();
             $this->ok(preg_match('/^0x[0-9a-fA-F]{40}$/', (string) $s['depositAddress']) === 1 && ! str_contains($s['depositAddress'], 'DEMO'), 'Company deposit address is a real wallet', 'set it in Admin -> Plan Settings');
-            $this->ok(! empty($s['kycRequired']), 'KYC is required for withdrawals', 'enable it in Plan Settings', 'WARN');
             $this->ok(! empty($s['emailVerifyRequired']), 'E-mail verification is required for withdrawals', 'enable it in Plan Settings', 'WARN');
         } catch (\Throwable $e) {
             $this->add('FAIL', 'Database', $e->getMessage());

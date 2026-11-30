@@ -24,7 +24,7 @@
       // reminder: withdrawals need a verified e-mail
       var todo = [];
       if (S.emailVerifyRequired && !me.emailVerified) todo.push('verify your e-mail');
-      var todoBar = todo.length ? '<div class="m-alert" style="display:block;margin-bottom:1rem"><b>Before you can withdraw:</b> ' + todo.join(' and ') + '. <a href="#/account/profile"><b>Open your profile →</b></a></div>' : '';
+      var todoBar = todo.length ? '<div class="m-alert" style="display:block;margin-bottom:1rem"><b>Before you can withdraw:</b> ' + todo.join(' and ') + '. <a href="#/account/verify-email"><b>Verify now →</b></a></div>' : '';
 
       el.innerHTML = todoBar +
         (ann.length ? '<div class="m-ticker">' + M.icon('megaphone') + '<div class="m-ticker-track"><div>' + ann.concat(ann).map(function (a) { return '<span>' + M.esc(a.text) + '</span>'; }).join('') + '</div></div></div>' : '') +

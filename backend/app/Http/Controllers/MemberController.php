@@ -61,14 +61,11 @@ class MemberController extends Controller
         RateLimiter::clear($key);
     }
 
-    /** E-mail verification and KYC, required before money leaves the platform. */
+    /** E-mail verification, required before money leaves the platform. */
     private function requireVerified($u): void
     {
         $s = Settings::all();
-        if (! empty($s['emailVerifyRequired']) && ! $u->email_verified_at) throw new PlanException('Verify your e-mail first (Account → KYC & Verification), then request the withdrawal.');
-        if (! empty($s['kycRequired']) && $u->kyc_status !== 'approved') {
-            throw new PlanException($u->kyc_status === 'pending' ? 'Your KYC is under review. You can withdraw once it is approved.' : 'Complete your KYC first (Account → KYC & Verification).');
-        }
+        if (! empty($s['emailVerifyRequired']) && ! $u->email_verified_at) throw new PlanException('Verify your e-mail first (Account → Verification), then request the withdrawal.');
     }
 
     public function purchase(Request $request): JsonResponse
@@ -311,31 +308,6 @@ class MemberController extends Controller
             Audit::log('auth.email-verified', $u);
         }
         return response()->json(['ok' => true]);
-    }
-
-    /* ---------------- KYC ---------------- */
-
-    public function kycSubmit(Request $request): JsonResponse
-    {
-        $u = $this->member($request);
-        if (in_array($u->kyc_status, ['pending', 'approved'], true)) throw new PlanException($u->kyc_status === 'approved' ? 'Your KYC is already approved.' : 'Your KYC is already under review.');
-        $file = 'required|file|mimes:jpg,jpeg,png,pdf|max:4096';
-        $d = $request->validate([
-            'docType' => 'required|in:passport,national_id,driving_licence,aadhaar,pan',
-            'docNumber' => ['required', 'string', 'min:4', 'max:40', 'regex:/^[A-Za-z0-9 \/-]+$/'],
-            'front' => $file, 'back' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:4096', 'selfie' => 'required|file|mimes:jpg,jpeg,png|max:4096',
-        ], ['front.max' => 'Each file must be 4 MB or smaller.', 'selfie.max' => 'Each file must be 4 MB or smaller.', 'back.max' => 'Each file must be 4 MB or smaller.',
-            'docNumber.regex' => 'Document number may contain letters, digits, space, / and - only.']);
-
-        $dir = 'kyc/' . $u->id;
-        $store = fn ($f) => $f ? $f->storeAs($dir, bin2hex(random_bytes(16)) . '.' . $f->guessExtension(), 'local') : null;
-        $id = DB::table('kyc_submissions')->insertGetId([
-            'user_id' => $u->id, 'doc_type' => $d['docType'], 'doc_number' => trim($d['docNumber']), 'front_path' => $store($request->file('front')),
-            'back_path' => $store($request->file('back')), 'selfie_path' => $store($request->file('selfie')), 'status' => 'pending', 'created_at' => Carbon::now(),
-        ]);
-        $u->forceFill(['kyc_status' => 'pending', 'kyc_note' => null])->save();
-        Audit::log('kyc.submit', $u, 'kyc#' . $id, ['docType' => $d['docType']]);
-        return response()->json(['ok' => true, 'status' => 'pending'], 201);
     }
 
     public function openTicket(Request $request): JsonResponse

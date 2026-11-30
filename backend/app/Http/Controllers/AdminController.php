@@ -113,7 +113,7 @@ class AdminController extends Controller
             'withdrawStart' => 'integer|min:0|max:23', 'withdrawEnd' => 'integer|min:1|max:24', 'receiptHours' => 'integer|min:1|max:720',
             'tradingDays' => 'array', 'tradingDays.*' => 'integer|min:0|max:6', 'roiCreditHour' => 'integer|min:0|max:23', 'roiCreditMinute' => 'integer|min:0|max:59', 'timezone' => 'timezone', 'minDeposit' => 'numeric|min:0',
             'depositNetwork' => 'string|max:60', 'depositAddress' => ['string', 'max:120', 'regex:/^0x[0-9a-fA-F]{40}$/'],
-            'emailVerifyRequired' => 'boolean', 'kycRequired' => 'boolean', 'autoApproveDeposits' => 'boolean',
+            'emailVerifyRequired' => 'boolean', 'autoApproveDeposits' => 'boolean',
         ]);
         foreach (['levelPct', 'tradingDays'] as $k) if (isset($patch[$k])) $patch[$k] = array_values(array_map('floatval', $patch[$k]));
         if (isset($patch['tradingDays'])) $patch['tradingDays'] = array_map('intval', $patch['tradingDays']);
@@ -159,47 +159,6 @@ class AdminController extends Controller
         $d = $request->validate(['text' => 'required|string|max:1000']);
         DB::table('announcements')->insert(['text' => trim($d['text']), 'created_at' => Carbon::now()]);
         Audit::log('announcement.post', $request->user(), null, ['text' => mb_substr(trim($d['text']), 0, 120)]);
-        return response()->json(['ok' => true]);
-    }
-
-    /* ---------------- KYC review ---------------- */
-
-    public function kycList(Request $request): JsonResponse
-    {
-        $this->admin($request);
-        $rows = DB::table('kyc_submissions as k')->join('users as u', 'u.id', '=', 'k.user_id')
-            ->orderByRaw("CASE k.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END")->orderByDesc('k.id')->limit(300)
-            ->get(['k.id', 'k.user_id', 'u.name', 'u.code', 'u.email', 'k.doc_type', 'k.doc_number', 'k.status', 'k.note', 'k.created_at', 'k.reviewed_at', 'k.back_path']);
-        return response()->json(['items' => $rows->map(fn ($r) => [
-            'id' => $r->id, 'userId' => $r->user_id, 'name' => $r->name, 'code' => $r->code, 'email' => $r->email, 'docType' => $r->doc_type, 'docNumber' => $r->doc_number,
-            'status' => $r->status, 'note' => $r->note, 'hasBack' => (bool) $r->back_path, 'date' => Snapshot::ms($r->created_at), 'reviewedAt' => Snapshot::ms($r->reviewed_at),
-        ])->values()]);
-    }
-
-    /** Streams one uploaded document to an admin (documents are never publicly reachable). */
-    public function kycFile(Request $request, int $id, string $which)
-    {
-        $this->admin($request);
-        $k = DB::table('kyc_submissions')->where('id', $id)->first();
-        $col = ['front' => 'front_path', 'back' => 'back_path', 'selfie' => 'selfie_path'][$which] ?? null;
-        if (! $k || ! $col || ! $k->$col || ! Storage::disk('local')->exists($k->$col)) abort(404);
-        Audit::log('kyc.view-file', $request->user(), 'kyc#' . $id, ['file' => $which]);
-        return Storage::disk('local')->response($k->$col, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
-    }
-
-    public function kycReview(Request $request, int $id): JsonResponse
-    {
-        $admin = $this->admin($request);
-        $d = $request->validate(['status' => 'required|in:approved,rejected', 'note' => 'nullable|string|max:255']);
-        if ($d['status'] === 'rejected' && empty($d['note'])) throw new PlanException('Write the reason for rejecting, so the member can fix it.');
-        $k = DB::table('kyc_submissions')->where('id', $id)->first();
-        if (! $k || $k->status !== 'pending') throw new PlanException('This submission was already reviewed.');
-        DB::transaction(function () use ($id, $k, $d, $admin) {
-            DB::table('kyc_submissions')->where('id', $id)->update(['status' => $d['status'], 'note' => $d['note'] ?? null, 'reviewed_by' => $admin->id, 'reviewed_at' => Carbon::now()]);
-            User::where('id', $k->user_id)->update(['kyc_status' => $d['status'], 'kyc_note' => $d['note'] ?? null]);
-        });
-        Audit::log('kyc.' . $d['status'], $admin, 'kyc#' . $id, ['user' => $k->user_id, 'note' => $d['note'] ?? null]);
-        if ($u = User::find($k->user_id)) Notifier::kycResult($u, $d['status'] === 'approved', $d['note'] ?? null);
         return response()->json(['ok' => true]);
     }
 

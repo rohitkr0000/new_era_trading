@@ -48,7 +48,6 @@ Route::middleware(['auth:sanctum', 'throttle:user', 'forget.snapshot'])->group(f
         Route::post('/withdrawals/otp', [MemberController::class, 'withdrawOtp'])->middleware('throttle:otp-request');
         Route::post('/withdrawals', [MemberController::class, 'withdraw'])->middleware('throttle:otp-confirm');
         Route::put('/profile', [MemberController::class, 'profile']);
-        Route::post('/kyc', [MemberController::class, 'kycSubmit'])->middleware('throttle:kyc');
         Route::put('/pin', [MemberController::class, 'pin']);
         Route::post('/pin/otp', [MemberController::class, 'pinForgotOtp'])->middleware('throttle:otp-request');
         Route::post('/pin/reset', [MemberController::class, 'pinReset'])->middleware('throttle:otp-confirm');
@@ -72,9 +71,6 @@ Route::middleware(['auth:sanctum', 'throttle:user', 'forget.snapshot'])->group(f
         Route::post('/alerts/{id}', [RiskController::class, 'alertUpdate'])->whereNumber('id');
         Route::post('/deposits/{id}', [AdminController::class, 'deposit']);
         Route::post('/deposits/{id}/recheck', [AdminController::class, 'recheckDeposit'])->middleware('throttle:admin-action');
-        Route::get('/kyc', [AdminController::class, 'kycList']);
-        Route::get('/kyc/{id}/file/{which}', [AdminController::class, 'kycFile'])->middleware('throttle:admin-file');
-        Route::post('/kyc/{id}', [AdminController::class, 'kycReview']);
         Route::get('/audit', [AdminController::class, 'audit']);
         Route::post('/withdrawals/{id}', [AdminController::class, 'withdrawal']);
         Route::post('/tickets/{id}/reply', [AdminController::class, 'replyTicket']);

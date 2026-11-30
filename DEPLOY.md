@@ -111,10 +111,9 @@ first sponsor; share `https://neweratrading.net/register.html?sponsor=NET1001` (
   Auto-credit only happens when the transaction was **sent from the wallet address saved in the member's profile** (a transaction hash is
   public, so without this check anybody could submit somebody else's payment). Any other deposit stays pending, with the real sender
   address written in the note for you to compare before approving.
-* **Withdrawal:** member requests (needs verified e-mail + approved KYC + transaction PIN + an e-mailed code, Mon–Fri 10:00–14:00 IST).
+* **Withdrawal:** member requests (needs verified e-mail + transaction PIN + an e-mailed code, Mon–Fri 10:00–14:00 IST).
   You send the USDT from **your own wallet**, then press *Approve* and paste the payout hash — the member gets it by e-mail.
   The server deliberately holds **no wallet key**: automating payouts means a hacked server could drain the company wallet.
-* *Admin → KYC* reviews documents (stored outside the web folder, viewable only by admins, every view is logged).
 * *Admin → Audit Log* shows who did what, when, from which IP.
 
 ## 9. Final check, then optimise

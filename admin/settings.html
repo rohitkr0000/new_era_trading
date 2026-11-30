@@ -69,7 +69,6 @@
         </div>
         <h3 class="mt">Security</h3>
         <div class="field"><label style="font-weight:500;display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="evr" style="width:auto"> Require a verified e-mail to withdraw</label></div>
-        <div class="field"><label style="font-weight:500;display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="kycr" style="width:auto"> Require approved KYC to withdraw</label></div>
         <div class="field"><label style="font-weight:500;display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="aad" style="width:auto"> Credit deposits automatically when the blockchain confirms them</label></div>
       </div>
     </div>
@@ -100,7 +99,7 @@
     $('levels').value = S.levelPct.join(','); $('capn').value = S.capNonWorking; $('capw').value = S.capWorking; $('capd').value = S.capDirectsRequired; $('capm').value = S.capMode || 'business'; $('capb').value = S.capBusinessMultiple == null ? 5 : S.capBusinessMultiple; $('jm').value = S.joinMultiple; $('lvl').checked = !!S.levelUnlockPerLevel;
     $('minj').value = S.minJoin; $('minw').value = S.minWithdraw; $('mult').value = S.withdrawMultiple; $('fee').value = S.withdrawFeePct; $('p2p').value = S.p2pFeePct == null ? 5 : S.p2pFeePct;
     $('ws').value = S.withdrawStart; $('we').value = S.withdrawEnd; $('rh').value = S.receiptHours; $('tz').value = S.timezone;
-    $('evr').checked = !!S.emailVerifyRequired; $('kycr').checked = !!S.kycRequired; $('aad').checked = !!S.autoApproveDeposits;
+    $('evr').checked = !!S.emailVerifyRequired; $('aad').checked = !!S.autoApproveDeposits;
     $('mind').value = S.minDeposit; $('dnet').value = S.depositNetwork; $('daddr').value = S.depositAddress;
     function drawQr() {
       var u = Store.depositQrUrl(), has = !!u;
@@ -148,7 +147,7 @@
         minJoin: num('minj', 1), minWithdraw: num('minw', 0), withdrawMultiple: num('mult', 0), withdrawFeePct: num('fee', 0), p2pFeePct: num('p2p', 5),
         withdrawStart: num('ws', 10), withdrawEnd: num('we', 14), receiptHours: num('rh', 24), timezone: tz,
         tradingDays: [].slice.call(document.querySelectorAll('#days input:checked')).map(function (c) { return +c.value; }),
-        emailVerifyRequired: $('evr').checked, kycRequired: $('kycr').checked, autoApproveDeposits: $('aad').checked, minDeposit: num('mind', 0), depositNetwork: $('dnet').value.trim() || S.depositNetwork, depositAddress: $('daddr').value.trim() || S.depositAddress
+        emailVerifyRequired: $('evr').checked, autoApproveDeposits: $('aad').checked, minDeposit: num('mind', 0), depositNetwork: $('dnet').value.trim() || S.depositNetwork, depositAddress: $('daddr').value.trim() || S.depositAddress
       }).then(function (r) { UI.toast(r.ok ? 'Settings saved' : r.error, r.ok ? 'ok' : 'err'); });
     });
     $('resetBtn').hidden = !Store.isDemo();   // only on a demo server

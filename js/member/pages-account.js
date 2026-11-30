@@ -112,43 +112,23 @@
     }
   });
 
-  /* ---------------- E-mail verification + KYC ---------------- */
-  M.page('/account/kyc', {
-    title: 'KYC & Verification',
+  /* ---------------- E-mail verification ---------------- */
+  M.page('/account/verify-email', {
+    title: 'E-mail Verification',
     render: function (el, ctx) {
-      var me = ctx.me, S = ctx.S, kyc = me.kyc || 'none';
+      var me = ctx.me, S = ctx.S;
       var mask = String(me.email || '').replace(/(?<=.).(?=[^@]*@)/g, '*');
-      var kycBadge = { none: M.badge('Not submitted', 'warn'), pending: M.badge('Under review', 'info'), approved: M.badge('Approved', 'ok'), rejected: M.badge('Rejected', 'bad') }[kyc] || '';
-      var need = [];
-      if (S.emailVerifyRequired && !me.emailVerified) need.push('verify your e-mail');
-      if (S.kycRequired && kyc !== 'approved') need.push('get your KYC approved');
 
       el.innerHTML = '<div class="m-narrow">' +
-        M.card('Account verification', '<p class="m-note" style="margin-top:0">' + (need.length
-          ? 'To withdraw you need to ' + need.join(' and ') + '.' : 'Your account is fully verified — you can withdraw whenever the window is open.') + '</p>' +
-          '<ul class="m-kv"><li><span>E-mail (' + M.esc(mask) + ')</span>' + (me.emailVerified ? M.badge('Verified', 'ok') : M.badge('Not verified', 'warn')) + '</li>' +
-          '<li><span>KYC identity check</span>' + kycBadge + '</li></ul>', { icon: 'shield' }) +
+        M.card('Account verification', '<p class="m-note" style="margin-top:0">' + (S.emailVerifyRequired && !me.emailVerified
+          ? 'To withdraw you need to verify your e-mail.' : 'Your account is verified — you can withdraw whenever the window is open.') + '</p>' +
+          '<ul class="m-kv"><li><span>E-mail (' + M.esc(mask) + ')</span>' + (me.emailVerified ? M.badge('Verified', 'ok') : M.badge('Not verified', 'warn')) + '</li></ul>', { icon: 'shield' }) +
 
-        (me.emailVerified ? '' : M.card('1 · Verify your e-mail',
+        (me.emailVerified ? '' : M.card('Verify your e-mail',
           '<div class="m-alert" hidden id="evErr"></div>' +
           '<form id="evForm" class="m-form"><div class="m-alert ok" id="evSent" style="display:block">A 6-digit code was e-mailed to <b>' + M.esc(mask) + '</b> from New Era Trading when you signed up. Check your inbox (and spam folder).</div>' +
           M.field('Verification code (6 digits)', '<input name="otp" class="m-pin sm" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required placeholder="••••••">', 'Expires in 10 minutes. Didn\'t get it? <a href="#" id="evResend">Send me a new code</a>') +
-          '<button class="mbtn gold block" type="submit">Verify e-mail</button></form>', { icon: 'key' })) +
-
-        M.card((me.emailVerified ? '' : '2 · ') + 'KYC documents',
-          (kyc === 'approved' ? '<div class="m-alert ok">Your KYC is approved. Thank you!</div>'
-            : kyc === 'pending' ? '<div class="m-alert ok">Your documents were received and are being reviewed. You will get an e-mail with the decision.</div>'
-            : (kyc === 'rejected' ? '<div class="m-alert bad"><b>Rejected:</b> ' + M.esc(me.kycNote || 'please upload clearer documents') + '</div>' : '') +
-              '<div class="m-alert" hidden id="kyErr"></div>' +
-              '<form id="kyForm" class="m-form" enctype="multipart/form-data">' +
-              M.field('Document type', '<select name="docType" required><option value="passport">Passport</option><option value="national_id">National ID card</option>' +
-                '<option value="driving_licence">Driving licence</option><option value="aadhaar">Aadhaar</option><option value="pan">PAN card</option></select>') +
-              M.field('Document number', '<input name="docNumber" required maxlength="40" autocomplete="off">') +
-              M.field('Document — front', '<input name="front" type="file" accept="image/jpeg,image/png,application/pdf" required>', 'JPG, PNG or PDF, up to 4 MB.') +
-              M.field('Document — back (if it has one)', '<input name="back" type="file" accept="image/jpeg,image/png,application/pdf">') +
-              M.field('Selfie holding the document', '<input name="selfie" type="file" accept="image/jpeg,image/png" required>', 'Your face and the document must both be clearly visible.') +
-              '<button class="mbtn gold block" type="submit">' + M.icon('upload') + 'Submit for review</button></form>'),
-          { icon: 'file' }) + '</div>';
+          '<button class="mbtn gold block" type="submit">Verify e-mail</button></form>', { icon: 'key' })) + '</div>';
 
       // e-mail verification: the code is already on its way (sent at sign-up); a new one can be requested
       var evErr = document.getElementById('evErr'), evForm = document.getElementById('evForm');
@@ -170,23 +150,6 @@
           });
         };
       }
-
-      // KYC upload
-      var form = document.getElementById('kyForm');
-      if (form) form.onsubmit = function (e) {
-        e.preventDefault();
-        var al = document.getElementById('kyErr'), big = false;
-        ['front', 'back', 'selfie'].forEach(function (n) { var f = form[n].files[0]; if (f && f.size > 4 * 1024 * 1024) big = true; });
-        if (big) return M.alert(al, 'Each file must be 4 MB or smaller.');
-        var fd = new FormData(form);
-        if (!form.back.files[0]) fd.delete('back');
-        var btn = form.querySelector('button[type=submit]'); btn.disabled = true;
-        Store.submitKyc(fd).then(function (r) {
-          btn.disabled = false;
-          if (!r.ok) return M.alert(al, r.error);
-          M.toast('KYC submitted'); ctx.refresh();
-        });
-      };
     }
   });
 

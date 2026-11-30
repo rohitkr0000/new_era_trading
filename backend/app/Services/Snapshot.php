@@ -46,7 +46,7 @@ class Snapshot
         ];
         if ($private) {
             $row += ['email' => $u->email, 'country' => $u->country ?? '', 'city' => $u->city ?? '', 'usdtAddress' => $u->usdt_address ?? '', 'hasPin' => (bool) $u->txn_pin,
-                'emailVerified' => (bool) $u->email_verified_at, 'kyc' => $u->kyc_status ?: 'none', 'kycNote' => $u->kyc_note, 'lastLogin' => self::ms($u->last_login_at)];
+                'emailVerified' => (bool) $u->email_verified_at, 'lastLogin' => self::ms($u->last_login_at)];
             $row['wallet'] = self::num($u->wallet);
             $row['purchaseWallet'] = self::num($u->purchase_wallet);
         }
@@ -209,7 +209,7 @@ class Snapshot
         return [
             'mode' => 'member',
             'demoLogins' => config('app.demo_mode') ? config('app.demo_logins') : null,
-            'me' => ['id' => $me->id, 'role' => 'member', 'hasPin' => (bool) $me->txn_pin, 'emailVerified' => (bool) $me->email_verified_at, 'kyc' => $me->kyc_status ?: 'none', 'kycNote' => $me->kyc_note],
+            'me' => ['id' => $me->id, 'role' => 'member', 'hasPin' => (bool) $me->txn_pin, 'emailVerified' => (bool) $me->email_verified_at],
             'demo' => (bool) config('app.demo_mode'),
             'settings' => Settings::all(),
             'db' => [
