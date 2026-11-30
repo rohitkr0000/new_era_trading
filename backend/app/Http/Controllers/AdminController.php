@@ -86,6 +86,20 @@ class AdminController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /** Pending withdrawals + open tickets, with who raised them — for the admin popup that keeps reminding until each is closed. */
+    public function pendingActions(Request $request): JsonResponse
+    {
+        $this->admin($request);
+        $withdrawals = DB::table('withdrawals as w')->join('users as u', 'u.id', '=', 'w.user_id')->where('w.status', 'pending')
+            ->orderBy('w.id')->get(['w.id', 'w.ref', 'w.amount', 'w.created_at', 'u.name', 'u.code']);
+        $tickets = DB::table('tickets as t')->join('users as u', 'u.id', '=', 't.user_id')->where('t.status', 'open')
+            ->orderBy('t.id')->get(['t.id', 't.ref', 't.subject', 't.created_at', 'u.name', 'u.code']);
+        return response()->json([
+            'withdrawals' => $withdrawals->map(fn ($w) => ['id' => $w->id, 'ref' => $w->ref, 'amount' => round((float) $w->amount, 2), 'name' => $w->name, 'code' => $w->code, 'date' => Snapshot::ms($w->created_at)])->values(),
+            'tickets' => $tickets->map(fn ($t) => ['id' => $t->id, 'ref' => $t->ref, 'subject' => $t->subject, 'name' => $t->name, 'code' => $t->code, 'date' => Snapshot::ms($t->created_at)])->values(),
+        ]);
+    }
+
     public function replyTicket(Request $request, int $id): JsonResponse
     {
         $this->admin($request);

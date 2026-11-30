@@ -69,6 +69,7 @@ Route::middleware(['auth:sanctum', 'throttle:user', 'forget.snapshot'])->group(f
         Route::get('/alerts', [RiskController::class, 'alerts']);
         Route::post('/alerts/scan', [RiskController::class, 'scan'])->middleware('throttle:admin-action');
         Route::post('/alerts/{id}', [RiskController::class, 'alertUpdate'])->whereNumber('id');
+        Route::get('/pending-actions', [AdminController::class, 'pendingActions']);
         Route::post('/deposits/{id}', [AdminController::class, 'deposit']);
         Route::post('/deposits/{id}/recheck', [AdminController::class, 'recheckDeposit'])->middleware('throttle:admin-action');
         Route::get('/audit', [AdminController::class, 'audit']);
