@@ -290,7 +290,8 @@ class PlanEngine
             }
 
             // 12-level income on this investment (joining AND retopup): level k pays levelPct[k-1] %,
-            // unlocked only when the receiver has ≥ k active direct referrals (12 directs → all 12 levels)
+            // unlocked only when the receiver has ≥ k active direct referrals (12 directs → all 12 levels) —
+            // unless the receiver has the admin-set level_unlock_exempt flag (founder/company accounts)
             $cur = $u;
             foreach ($s['levelPct'] as $i => $pct) {
                 if (! $cur->sponsor_id) break;
@@ -302,7 +303,7 @@ class PlanEngine
                         'Level ' . $lvl . ' income forfeited — #' . $cur->code . ' is not active (no package bought yet, or blocked) #' . $u->code . ' (' . $s['currency'] . $amount . ')');
                     continue;
                 }
-                if ($s['levelUnlockPerLevel'] && $this->activeDirects($cur->id) < $lvl) continue;
+                if ($s['levelUnlockPerLevel'] && ! $cur->level_unlock_exempt && $this->activeDirects($cur->id) < $lvl) continue;
                 $this->credit($cur->id, 'level', Money::pct($amount, $pct), 'Level ' . $lvl . ' income #' . $u->code . ' (' . $s['currency'] . $amount . ')', $u->id, null, $orderId);
             }
 

@@ -115,6 +115,7 @@
       (u.blocked ? UI.badge('Blocked', 'red') : u.invested > 0 ? UI.badge('Active', 'green') : UI.badge('Inactive', 'amber')) +
       (openAlerts.length ? UI.badge(openAlerts.length + ' open alert' + (openAlerts.length > 1 ? 's' : ''), 'red') : '') +
       '<div class="grow"><button class="btn btn-sm ' + (u.blocked ? 'btn-success' : 'btn-danger') + '" id="mBlock">' + (u.blocked ? 'Unblock member' : 'Block member') + '</button>' +
+      '<button class="btn btn-sm btn-outline" id="mLevelExempt">' + (u.levelUnlockExempt ? 'Remove 12-level exemption' : 'Exempt from 12-level unlock rule') + '</button>' +
       '<button class="btn btn-sm btn-ghost" id="mRevoke">Sign out everywhere (' + u.sessions + ')</button>' +
       '<button class="btn btn-sm btn-ghost" data-close>Close</button></div></div>';
 
@@ -133,6 +134,7 @@
       '<div class="subhead">Profile</div>' +
       kv([['E-mail', esc(u.email) + ' ' + yn(u.emailVerified, 'verified', 'not verified')], ['Phone', esc(u.phone || '—')], ['Country / city', esc([u.country, u.city].filter(Boolean).join(' / ') || '—')],
         ['Transaction PIN', yn(u.hasPin, 'set', 'not set')], ['Payout wallet', esc(u.usdtAddress || '—')],
+        ['12-level income rule', u.levelUnlockExempt ? UI.badge('Exempt — all 12 levels pay regardless of their direct count', 'amber') : 'Normal (needs k active directs for level k)'],
         ['Sponsor', u.sponsor ? '<a href="#" data-member="' + u.sponsor.id + '">' + esc(u.sponsor.name) + ' · ' + esc(u.sponsor.code) + '</a>' : '—'],
         ['Joined', dt(u.joined)], ['Last sign-in', dt(u.lastLogin)], ['Last sign-in IP', esc(u.lastLoginIp || '—')], ['Active sessions', u.sessions]]) +
       '<div class="subhead">Earning cap</div>' + capBlock(c, d.income.total) +
@@ -224,6 +226,11 @@
       var nb = !u.blocked;
       if (nb && !window.confirm('Block ' + u.name + '? They are signed out at once and cannot log in until you unblock them.')) return;
       Store.setBlocked(u.id, nb).then(function (r) { UI.toast(r.ok ? u.name + (nb ? ' blocked' : ' unblocked') : r.error, r.ok ? 'ok' : 'err'); if (r.ok) { reload(); if (global.__membersRedraw) global.__membersRedraw(); } });
+    };
+    m.box.querySelector('#mLevelExempt').onclick = function () {
+      var ne = !u.levelUnlockExempt;
+      if (ne && !window.confirm('Exempt ' + u.name + ' from the 12-level unlock rule? All 12 levels will pay this account regardless of their own direct-referral count.')) return;
+      Store.setLevelExempt(u.id, ne).then(function (r) { UI.toast(r.ok ? (ne ? 'Exemption granted' : 'Exemption removed') : r.error, r.ok ? 'ok' : 'err'); if (r.ok) reload(); });
     };
     m.box.querySelector('#mRevoke').onclick = function () {
       if (!window.confirm('Sign ' + u.name + ' out of every device? They can log in again with their password.')) return;

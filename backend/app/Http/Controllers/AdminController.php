@@ -39,6 +39,17 @@ class AdminController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /** Founder/company-policy exemption from the "k active directs unlocks level k" rule — see PlanEngine::invest(). */
+    public function levelExempt(Request $request, int $id): JsonResponse
+    {
+        $this->admin($request);
+        $u = User::where('role', 'member')->findOrFail($id);
+        $u->level_unlock_exempt = (bool) $request->boolean('exempt');
+        $u->save();
+        Audit::log($u->level_unlock_exempt ? 'member.level-exempt-on' : 'member.level-exempt-off', $request->user(), 'user#' . $u->id, ['code' => $u->code]);
+        return response()->json(['ok' => true]);
+    }
+
     /**
      * Admin support tool: sign in as a member without ever knowing their password. Issues a short-lived
      * (1 hour) token for that member's own account; fully audit-logged. Never works on another admin.

@@ -267,6 +267,21 @@ try {
     eq('each level pays the right amount (L12 = $0.20)', DB::table('ledger')->where('user_id', $R->id)->where('from_id', $chain[11]->id)->where('type', 'level')->value('amount'), '0.20');
     eq('direct income from 12 directs = 12 × $5', sumType($R->id, 'direct'), '60.00');
 
+    section('level_unlock_exempt — a founder/company account can get all 12 levels without 12 active directs');
+    $F = $mk('founder', null, 100);
+    DB::table('users')->where('id', $F->id)->update(['level_unlock_exempt' => true]);
+    $chainF = [$mk('f1', $F, 100)]; for ($lvl = 2; $lvl <= 13; $lvl++) $chainF[] = $mk("f$lvl", end($chainF), 100);
+    // one chain, not 12 directs — so (unlike $R above) each level is paid exactly once: L1 2% + L2 1% + 10 x L3-12 0.2% = $5.00
+    $expF = '0.00'; for ($lvl = 1; $lvl <= 12; $lvl++) $expF = Money::add($expF, Money::pct(100, $S['levelPct'][$lvl - 1]));
+    eq('exempt founder with only 1 real direct still gets levels 1-12, one payment each: $5.00', sumType($F->id, 'level'), $expF);
+    check('…but activeDirects() really is just 1, not 12 — the exemption bypassed the rule, it did not happen to satisfy it', $plan->activeDirects($F->id) === 1, (string) $plan->activeDirects($F->id));
+    eq('level 12 specifically paid (0.2% of $100 = $0.20) — proves the deep levels were not just skipped', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[11]->id)->where('type', 'level')->value('amount'), '0.20');
+    eq('level 13 still pays nothing even for an exempt account', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[12]->id)->where('type', 'level')->count(), 0);
+    DB::table('users')->where('id', $F->id)->update(['level_unlock_exempt' => false]);
+    $l12Before = DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[11]->id)->where('type', 'level')->count();
+    $plan->invest($chainF[11]->id, 15);   // chainF[11] sits at level 12 relative to F
+    eq('turning the exemption back off restores the normal rule: level 12 no longer pays (F still has only 1 real direct)', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[11]->id)->where('type', 'level')->count(), $l12Before);
+
     section('Level income is on investments, NOT on ROI');
     $lvBefore = DB::table('ledger')->where('type', 'level')->count();
     at('2026-11-17 06:31:00');                          // Tuesday: first ROI day for everyone created Monday
