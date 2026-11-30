@@ -348,10 +348,12 @@ class PlanEngine
 
     /**
      * Credits every ROI calendar day that is due (only trading days pay), back-dated to the day it was earned.
-     * The purchase day itself is the package's first paid day (if it's a trading day) — a package bought at
-     * any time on a given day earns that same day's ROI, released on the next `net:accrue` run (every 15 min).
-     * Once an order's first day has been processed, every day after that still ages at the same wall-clock
-     * moment (roiCreditHour, company timezone) regardless of what time it was bought.
+     * For an order created after `same_day_start` existed, the purchase day itself is trading day 1 (if it's a
+     * trading day) — so a package bought any time today earns today's ROI, released at the same configured
+     * roiCreditHour as every other day, same as everyone else (never ahead of that release moment just because
+     * it was bought late in the day). Older orders keep counting their first day as the day after purchase,
+     * exactly as before — this flag is set once, the first time accrue() ever touches a fresh order, and from
+     * then on that order always uses whichever reference point it started with.
      * Level income is NOT paid on ROI — it is paid on investments (see invest()). Idempotent — safe to run as often as you like.
      */
     public function accrue(): int
@@ -367,28 +369,17 @@ class PlanEngine
             DB::transaction(function () use ($orderId, $tz, $today, &$credits) {
                 $o = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
                 $purchaseDay = Carbon::parse($o->created_at)->setTimezone($tz)->startOfDay();
+                $sameDayStart = (bool) $o->same_day_start;
+                if (! $sameDayStart && $o->steps === 0 && $o->paid_days === 0) {
+                    $sameDayStart = true;   // a fresh, never-touched order switches onto the same-day schedule permanently
+                    DB::table('orders')->where('id', $orderId)->update(['same_day_start' => true]);
+                }
+                $base = $sameDayStart ? $purchaseDay->copy()->subDay() : $purchaseDay;
+
                 $steps = $o->steps;
                 $paid = $o->paid_days;
-
-                // one-time exception: an order never touched by accrue() at all gets its purchase day itself
-                // credited as trading day 1, same day it was bought — everything after this is the normal,
-                // unchanged day-after-day schedule below, which is why $steps is deliberately left at 0 here
-                if ($steps === 0 && $paid === 0 && Market::isTradingDay($purchaseDay->copy()->setTime(12, 0))) {
-                    $u = User::find($o->user_id);
-                    if ($this->isActive($u)) {
-                        $when = $purchaseDay->copy()->setTime(0, 1)->setTimezone('UTC');
-                        $roi = $this->credit($u->id, 'roi', Money::pct($o->amount, $o->pct), 'ROI ' . (float) $o->pct . '% on ' . $o->ref . ' · trading day 1', null, $when, $o->id);
-                        if (Money::pos($roi)) $credits++;
-                    }
-                    $paid = 1;
-                }
-
-                $day = $purchaseDay->copy()->addDays($steps);   // last calendar day already processed
-                if (! $day->lt($today)) {
-                    $status = ($o->days && $paid >= $o->days) ? 'closed' : $o->status;
-                    if ($paid !== $o->paid_days || $status !== $o->status) DB::table('orders')->where('id', $orderId)->update(['paid_days' => $paid, 'status' => $status]);
-                    return;
-                }
+                $day = $base->copy()->addDays($steps);   // last calendar day already processed
+                if (! $day->lt($today)) return;
 
                 while ($day->lt($today)) {
                     $day = $day->copy()->addDay();
@@ -426,24 +417,18 @@ class PlanEngine
 
             $tz = Settings::get('timezone');
             $purchaseDay = Carbon::parse($o->created_at)->setTimezone($tz)->startOfDay();
+            $sameDayStart = (bool) $o->same_day_start;
+            if (! $sameDayStart && $o->steps === 0 && $o->paid_days === 0) {
+                $sameDayStart = true;
+                DB::table('orders')->where('id', $orderId)->update(['same_day_start' => true]);
+            }
+            $base = $sameDayStart ? $purchaseDay->copy()->subDay() : $purchaseDay;
+
             $steps = $o->steps;
             $paid = $o->paid_days;
             $target = $paid + $days;
             $credited = 0;
-
-            // same one-time exception as accrue(): an untouched order's purchase day itself is trading day 1,
-            // counting as one of the requested $days
-            if ($steps === 0 && $paid === 0 && Market::isTradingDay($purchaseDay->copy()->setTime(12, 0))) {
-                $u = User::find($o->user_id);
-                if ($this->isActive($u)) {
-                    $when = $purchaseDay->copy()->setTime(0, 1)->setTimezone('UTC');
-                    $roi = $this->credit($u->id, 'roi', Money::pct($o->amount, $o->pct), 'ROI ' . (float) $o->pct . '% on ' . $o->ref . ' · trading day 1 (admin test fast-forward)', null, $when, $o->id);
-                    if (Money::pos($roi)) $credited++;
-                }
-                $paid = 1;
-            }
-
-            $day = $purchaseDay->copy()->addDays($steps);
+            $day = $base->copy()->addDays($steps);
 
             while ($paid < $target) {
                 if ($o->days && $paid >= $o->days) break;

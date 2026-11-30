@@ -146,6 +146,21 @@ try {
     $plan->accrue();
     eq('day 2 is credited normally the next trading day', DB::table('ledger')->where('user_id', $SD->id)->where('type', 'roi')->count(), 2);
 
+    section('Day 1 also waits for the configured roiCreditHour, same as every other day — not instant at purchase');
+    Settings::update(['roiCreditHour' => 20, 'roiCreditMinute' => 0]);   // release at 8 PM IST instead of right after midnight
+    at('2026-11-18 05:00:00');                          // Wed 10:30 IST, a trading day
+    $EH1 = $mk('earlyhour1', null, 100);
+    at('2026-11-18 10:00:00');                          // Wed 15:30 IST — same trading day, 5 hours later
+    $EH2 = $mk('earlyhour2', null, 100);
+    $plan->accrue();
+    eq('before 8 PM IST neither has their purchase-day ROI yet', sumType($EH1->id, 'roi') . '/' . sumType($EH2->id, 'roi'), '0.00/0.00');
+    at('2026-11-18 14:35:00');                          // Wed 20:05 IST — just past the configured release hour
+    $plan->accrue();
+    $roiAt2 = fn (int $uid) => DB::table('ledger')->where('user_id', $uid)->where('type', 'roi')->value('created_at');
+    eq('once 8 PM IST passes, both get exactly 1 ROI credit, same day', DB::table('ledger')->where('user_id', $EH1->id)->where('type', 'roi')->count() . '/' . DB::table('ledger')->where('user_id', $EH2->id)->where('type', 'roi')->count(), '1/1');
+    eq('credited at the identical configured instant for both, regardless of their own purchase time', $roiAt2($EH1->id), $roiAt2($EH2->id));
+    Settings::update(['roiCreditHour' => 0, 'roiCreditMinute' => 0]);   // restore the default for the rest of the suite
+
     section('Earning cap — 2X by default, 5X when the level-1 business reaches 5 x own investment');
     Settings::update(['roiDays' => 0]);                 // cycle off here so that the cap itself can be reached
     at($MON);
