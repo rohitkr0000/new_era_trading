@@ -137,7 +137,10 @@ class Snapshot
         return SafeCache::remember('net.snapshot.public', (int) config('app.snapshot_cache', 60), function () {
             $members = DB::table('users')->where('role', 'member');
             $count = (clone $members)->count();
-            $leaders = (clone $members)->orderByDesc('team_size')->orderByDesc('team_business')->limit(4)->get(['name', 'code', 'team_size'])
+            // the company root account (no sponsor) and its own founder-owned accounts are real, but their team
+            // size is structural (most of the network) — not a meaningful "top leader" example for a new visitor
+            $leaders = (clone $members)->whereNotNull('sponsor_id')->whereNotIn('code', config('display.leaderboardHideCodes', []))
+                ->orderByDesc('team_size')->orderByDesc('team_business')->limit(4)->get(['name', 'code', 'team_size'])
                 ->map(fn ($m) => ['name' => $m->name, 'code' => $m->code, 'team' => (int) $m->team_size])->all();
             $latest = (clone $members)->orderByDesc('joined_at')->limit(5)->get(['id', 'name', 'joined_at', 'invested'])
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'joined' => self::ms($u->joined_at), 'invested' => self::num($u->invested)])->all();

@@ -251,22 +251,6 @@
   items.forEach(function (it) { setOpen(it, it.classList.contains('open')); });
   window.addEventListener('resize', function () { items.forEach(function (it) { if (it.classList.contains('open')) setOpen(it, true); }); });
 
-  /* ---------------- testimonial slider ---------------- */
-  (function slider() {
-    var slides = $$('.slide'), dotsEl = $('dots'), i = 0, timer;
-    slides.forEach(function (_, k) {
-      var b = document.createElement('button'); b.setAttribute('aria-label', 'Slide ' + (k + 1));
-      b.addEventListener('click', function () { go(k); restart(); });
-      dotsEl.appendChild(b);
-    });
-    var dots = $$('button', dotsEl);
-    function go(n) { i = (n + slides.length) % slides.length; slides.forEach(function (s, k) { s.classList.toggle('on', k === i); dots[k].classList.toggle('on', k === i); }); }
-    function restart() { clearInterval(timer); if (!reduce) timer = setInterval(function () { go(i + 1); }, 5000); }
-    $('slider').addEventListener('mouseenter', function () { clearInterval(timer); });
-    $('slider').addEventListener('mouseleave', restart);
-    go(0); restart();
-  })();
-
   /* ---------------- visibility helper for canvases ---------------- */
   function watchVisible(el, cb) {
     var vis = true;
