@@ -133,6 +133,19 @@ try {
     $plan->accrue();
     eq('a closed package never pays again', DB::table('ledger')->count() - $beforeCy, 0);
 
+    section('The purchase day itself is trading day 1 — credited same-day, not the day after');
+    at($MON);                                           // Monday noon IST, a trading day
+    $SD = $mk('sameday', null, 100);
+    $plan->accrue();                                    // run right away, same day, no time advance
+    eq('purchase-day ROI is credited the same day', DB::table('ledger')->where('user_id', $SD->id)->where('type', 'roi')->count(), 1);
+    eq('that first credit is dated the purchase day itself (00:01 IST = 18:31 UTC the day before)', DB::table('ledger')->where('user_id', $SD->id)->where('type', 'roi')->value('created_at'), '2026-11-15 18:31:00');
+    $again = DB::table('ledger')->count();
+    $plan->accrue();
+    eq('running accrue again the same day does not double-credit', DB::table('ledger')->count(), $again);
+    at('2026-11-17 06:30:00');                          // Tuesday, next trading day
+    $plan->accrue();
+    eq('day 2 is credited normally the next trading day', DB::table('ledger')->where('user_id', $SD->id)->where('type', 'roi')->count(), 2);
+
     section('Earning cap — 2X by default, 5X when the level-1 business reaches 5 x own investment');
     Settings::update(['roiDays' => 0]);                 // cycle off here so that the cap itself can be reached
     at($MON);
@@ -249,10 +262,10 @@ try {
     section('ROI only on trading days (Mon–Fri)');
     at($MON);
     $W = $mk('wk', null, 100);
-    at('2026-11-23 06:31:00');                          // +7 days: Tue Wed Thu Fri (4) + Sat Sun (off) + Mon (1) = 5 paid
+    at('2026-11-23 06:31:00');                          // +7 days: Mon purchase day (1) + Tue Wed Thu Fri (4) + Sat Sun (off) + next Mon (1) = 6 paid
     $plan->accrue();
     $rois = DB::table('ledger')->where('user_id', $W->id)->where('type', 'roi')->get();
-    eq('7 calendar days → 5 ROI credits', $rois->count(), 5);
+    eq('7 calendar days → 6 ROI credits (purchase day counts as day 1)', $rois->count(), 6);
     eq('no ROI dated on Saturday/Sunday (IST)', $rois->filter(fn ($r) => ! Market::isTradingDay(Carbon::parse($r->created_at, 'UTC')))->count(), 0);
     $before = DB::table('ledger')->count();
     $plan->accrue();
@@ -263,11 +276,12 @@ try {
     $early = $mk('early', null, 100);
     at('2026-11-24 18:00:00');                          // Tue 23:30 IST — same IST calendar day, 17+ hours later
     $late = $mk('late', null, 100);
-    at('2026-11-25 01:00:00');                          // Wed 06:30 IST — the midnight both are waiting for has now passed
+    at('2026-11-25 01:00:00');                          // Wed 06:30 IST — day 2's midnight has now passed too
     $plan->accrue();
-    $roiAt = fn (int $uid) => DB::table('ledger')->where('user_id', $uid)->where('type', 'roi')->value('created_at');
-    eq('both bought the same IST day → both get exactly 1 ROI credit', DB::table('ledger')->where('user_id', $early->id)->where('type', 'roi')->count() . '/' . DB::table('ledger')->where('user_id', $late->id)->where('type', 'roi')->count(), '1/1');
-    eq('credited at the identical instant (next midnight IST), not 24h after each purchase', $roiAt($early->id), $roiAt($late->id));
+    $roiRows = fn (int $uid) => DB::table('ledger')->where('user_id', $uid)->where('type', 'roi')->orderBy('id')->pluck('created_at')->all();
+    eq('both bought the same IST day → both get day 1 (purchase day) + day 2 credited', count($roiRows($early->id)) . '/' . count($roiRows($late->id)), '2/2');
+    eq('day 1 lands at the identical instant for both (their shared purchase day), not keyed to the actual purchase time', $roiRows($early->id)[0], $roiRows($late->id)[0]);
+    eq('day 2 also lands at the identical instant for both', $roiRows($early->id)[1], $roiRows($late->id)[1]);
 
     section('Withdrawals — $5 multiples, Mon–Fri 10 AM–2 PM IST, 24h receipt');
     $m = $N->fresh();
