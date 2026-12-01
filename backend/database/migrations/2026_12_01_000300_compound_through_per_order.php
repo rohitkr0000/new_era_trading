@@ -29,19 +29,32 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('orders', function (Blueprint $t) {
-            $t->date('compound_through')->nullable()->after('same_day_start');
-        });
+        // guarded with hasColumn() throughout: MySQL's ALTER TABLE auto-commits (it is not rolled back if a
+        // later step in this same migration fails), so a retry after a partial failure must not redo what
+        // already landed.
+        if (! Schema::hasColumn('orders', 'compound_through')) {
+            Schema::table('orders', function (Blueprint $t) {
+                $t->date('compound_through')->nullable()->after('same_day_start');
+            });
+        }
 
-        Schema::table('compound_ledger', function (Blueprint $t) {
-            $t->dropUnique(['user_id', 'day']);
-            $t->foreignId('order_id')->nullable()->after('user_id')->constrained()->nullOnDelete();
-            $t->unique(['order_id', 'day']);
-        });
+        if (! Schema::hasColumn('compound_ledger', 'order_id')) {
+            // MySQL/InnoDB won't drop (user_id, day) while it's the only index backing the user_id foreign
+            // key — give that key a plain index of its own first, in a separate ALTER TABLE, before dropping it.
+            Schema::table('compound_ledger', function (Blueprint $t) {
+                $t->index('user_id', 'compound_ledger_user_id_index');
+            });
+            Schema::table('compound_ledger', function (Blueprint $t) {
+                $t->dropUnique(['user_id', 'day']);
+                $t->foreignId('order_id')->nullable()->after('user_id')->constrained()->nullOnDelete();
+                $t->unique(['order_id', 'day']);
+            });
+        }
 
         // backfill: every currently-running compounding order starts from wherever its owner's shared
         // clock already was, preserving today's exact state — only new orders from here on get their own
-        // independent "purchase day minus one" start (see CompoundService::openLot()).
+        // independent "purchase day minus one" start (see CompoundService::openLot()). Safe to redo: it
+        // only ever re-sets the same value a second time.
         $rows = DB::table('orders as o')->join('users as u', 'u.id', '=', 'o.user_id')
             ->where('o.option', 'Compounding')->where('o.status', 'running')->whereNotNull('u.compound_through')
             ->select('o.id as order_id', 'u.compound_through as ct')->get();
@@ -52,11 +65,18 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('compound_ledger', function (Blueprint $t) {
-            $t->dropUnique(['order_id', 'day']);
-            $t->dropConstrainedForeignId('order_id');
-            $t->unique(['user_id', 'day']);
-        });
-        Schema::table('orders', fn (Blueprint $t) => $t->dropColumn('compound_through'));
+        if (Schema::hasColumn('compound_ledger', 'order_id')) {
+            Schema::table('compound_ledger', function (Blueprint $t) {
+                $t->dropUnique(['order_id', 'day']);
+                $t->dropConstrainedForeignId('order_id');
+            });
+            Schema::table('compound_ledger', function (Blueprint $t) {
+                $t->dropIndex('compound_ledger_user_id_index');
+                $t->unique(['user_id', 'day']);
+            });
+        }
+        if (Schema::hasColumn('orders', 'compound_through')) {
+            Schema::table('orders', fn (Blueprint $t) => $t->dropColumn('compound_through'));
+        }
     }
 };
