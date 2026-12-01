@@ -18,7 +18,7 @@ class DbSchemaCommand extends Command
         'ledger' => 'Income-wallet ledger: every credit and debit. A balance always equals the sum of its ledger rows.',
         'wallet_ledger' => 'Purchase-wallet ledger (deposits, package purchases, P2P in/out) with running balance.',
         'compound_lots' => 'Compounding: each live amount (the purchased amount and every day\'s interest) with its remaining earning days.',
-        'compound_ledger' => 'Compounding: the daily schedule per member (opening, interest, expiring, closing). Unique per member and day = idempotent daily job.',
+        'compound_ledger' => 'Compounding: the daily schedule per order (opening, interest, expiring, closing). Unique per order and day = idempotent daily job.',
         'deposits' => 'USDT deposits submitted by members (txn_id is unique) with the blockchain-check result.',
         'withdrawals' => 'Withdrawal requests, fee / net, payout transaction hash set by the admin.',
         'transfers' => 'P2P and own-wallet transfers with the company charge (fee / net).',

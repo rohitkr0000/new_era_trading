@@ -562,6 +562,25 @@ try {
     eq('the order closes immediately', DB::table('orders')->where('id', $orderE->id)->value('status'), 'closed');
     throws('a package cannot be re-compounded unless it has matured', fn () => $comp->recompound($CE->id, $orderE->id), 'not ready to re-compound');
 
+    section('A second compounding package starts same-day too, even while an older one\'s clock is already ahead');
+    at($earlyMon->format('Y-m-d') . ' 06:30:00');
+    $CF = $mk('cmpf', null, null);
+    $plan->invest($CF->id, 100, 'Compounding');          // older package — day 1 is today
+    $orderF1 = DB::table('orders')->where('user_id', $CF->id)->where('option', 'Compounding')->first();
+    $comp->accrue();                                     // credits F1's day 1 right away
+    $earlyTue = $earlyMon->copy()->addDay();
+    at($earlyTue->format('Y-m-d') . ' 06:30:00');
+    $comp->accrue();                                     // F1's day 2 — its own clock is now ahead, sitting at today
+    $plan->invest($CF->id, 50, 'Compounding');            // a brand-new SECOND package, bought while F1's clock already reached today
+    $orderF2 = DB::table('orders')->where('user_id', $CF->id)->where('option', 'Compounding')->where('id', '!=', $orderF1->id)->first();
+    $comp->accrue();                                      // same day, right away
+    $orderF1 = DB::table('orders')->where('id', $orderF1->id)->first();
+    $orderF2 = DB::table('orders')->where('id', $orderF2->id)->first();
+    eq('F2 still gets credited the same day it was bought, even though F1\'s clock was already at today', (int) $orderF2->paid_days, 1);
+    eq('F2\'s day-1 interest is 5% of its own $50 base', Money::r($orderF2->pending_interest), '2.50');
+    eq('F1 is completely unaffected — still exactly 2 days, not re-processed or double-credited', (int) $orderF1->paid_days, 2);
+    eq('F2\'s day-1 is dated its own true purchase day', DB::table('compound_ledger')->where('order_id', $orderF2->id)->value('day'), $earlyTue->toDateString());
+
     section('E-mail — sender "New Era Trading", registration / withdrawal / OTP messages');
     config(['mail.default' => 'array']);
     app('mail.manager')->purge('array');

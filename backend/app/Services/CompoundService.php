@@ -27,15 +27,16 @@ use Illuminate\Support\Facades\DB;
  * whatever pending_interest had accumulated), forfeiting the rest of that cycle's growth.
  * Saturday and Sunday are not trading days: no interest, and the lot does not age.
  * The purchase day itself is trading day 1 (if it's a trading day) — released at the admin's configured
- * roiCreditHour, the same moment as every other day, not the day after. See openLot()'s compound_through
- * initialisation and the "created_on > $ds" checks in accrueUser().
+ * roiCreditHour, the same moment as every other day, not the day after. Every order tracks this on its own
+ * (orders.compound_through), independently of any other compounding package the same member has running —
+ * see openLot()'s compound_through initialisation and accrueOrder() below.
  *
  * Pending interest is a balance on paper. It is not realised income until it is paid out — via decideInterest()
  * "transfer", or via withdrawOrder() — so only paid-out interest is trimmed to the earning cap. withdrawOrder()
  * never pays out the principal itself: only the growth above the original purchase amount is credited (as
  * capped "roi").
  *
- * The job is idempotent (compound_ledger is unique per user and day) and catches up on days a stopped server missed.
+ * The job is idempotent (compound_ledger is unique per order and day) and catches up on days a stopped server missed.
  */
 class CompoundService
 {
@@ -58,11 +59,11 @@ class CompoundService
             'user_id' => $userId, 'order_id' => $orderId, 'amount' => Money::r($amount), 'is_principal' => true,
             'created_on' => $today, 'days_left' => $cycle,
         ]);
-        // a member's very first lot ever starts the clock one day early, so their purchase day itself is
-        // trading day 1 (released at the usual roiCreditHour, same as every day after it) — see accrueUser().
-        // A later lot, bought once compound_through is already ticking, just rides the existing clock: its own
-        // created_on still keeps it from earning before its own purchase day (see the "> $ds" checks below).
-        DB::table('users')->where('id', $userId)->whereNull('compound_through')->update(['compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
+        // every order starts its own clock one day early, so its purchase day itself is trading day 1
+        // (released at the usual roiCreditHour, same as every day after it) — see accrueOrder(). This is
+        // per-ORDER, not per-member: a second (or later) compounding package never has to wait on whatever
+        // position an older package's own clock already happens to be at.
+        if ($orderId) DB::table('orders')->where('id', $orderId)->update(['compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
     }
 
     /** Live balance of the member's compounding lots, plus any matured orders waiting on a withdraw/re-compound decision. */
@@ -73,99 +74,77 @@ class CompoundService
         return Money::r(Money::add($live ?: '0', $matured ?: '0'));
     }
 
-    /** Daily job for everybody who still has live lots. @return int number of member-days processed */
+    /** Daily job for every running compounding order that still has a live principal lot. @return int number of order-days processed */
     public function accrue(?Carbon $now = null): int
     {
         $now ??= Carbon::now();
         $today = $this->plan->creditBoundary($now)->toDateString();   // respects roiCreditHour — same release moment as PlanEngine::accrue()
         $done = 0;
-        $ids = DB::table('users')->where('role', 'member')->whereNotNull('compound_through')->where('compound_through', '<', $today)
-            ->whereIn('id', DB::table('compound_lots')->where('days_left', '>', 0)->select('user_id'))->pluck('id');
-        foreach ($ids as $id) $done += $this->accrueUser((int) $id, $today);
+        $orderIds = DB::table('orders')->where('option', 'Compounding')->where('status', 'running')
+            ->whereNotNull('compound_through')->where('compound_through', '<', $today)->pluck('id');
+        foreach ($orderIds as $id) $done += $this->accrueOrder((int) $id, $today);
         return $done;
     }
 
-    /** Process every missing day up to $today for one member (or, with $maxDays, stop after that many trading days — used by fastForward()). */
-    public function accrueUser(int $userId, string $today, ?int $maxDays = null): int
+    /**
+     * Process every missing day up to $today for ONE compounding order (or, with $maxDays, stop after that
+     * many trading days — used by fastForward()). Entirely independent of any other order the same member
+     * has — each order ages, matures and is released on its own clock (orders.compound_through).
+     */
+    public function accrueOrder(int $orderId, string $today, ?int $maxDays = null): int
     {
-        return DB::transaction(function () use ($userId, $today, $maxDays) {
-            $u = User::lockForUpdate()->find($userId);
-            if (! $u || ! $this->plan->isActive($u) || ! $u->compound_through) return 0;
+        return DB::transaction(function () use ($orderId, $today, $maxDays) {
+            $o = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
+            if (! $o || $o->option !== 'Compounding' || $o->status !== 'running' || ! $o->compound_through) return 0;
+            $u = User::find($o->user_id);
+            if (! $this->plan->isActive($u)) return 0;
+            $lot = DB::table('compound_lots')->where('order_id', $orderId)->where('is_principal', 1)->where('days_left', '>', 0)->lockForUpdate()->first();
+            if (! $lot) return 0;   // already matured/expired by some other path
 
             $s = Settings::all();
             $tz = $s['timezone'];
             $rate = $s['roiPct'];
-            $lots = DB::table('compound_lots')->where('user_id', $userId)->where('days_left', '>', 0)->orderBy('id')->lockForUpdate()->get()
-                ->map(fn ($l) => (array) $l)->all();
-            $orderIds = array_values(array_unique(array_filter(array_map(fn ($l) => (int) ($l['order_id'] ?? 0), $lots))));
-            $pending = $orderIds ? DB::table('orders')->whereIn('id', $orderIds)->pluck('pending_interest', 'id')->map(fn ($v) => Money::r($v))->all() : [];
+            $amount = $lot->amount;
+            $daysLeft = (int) $lot->days_left;
+            $pending = Money::r($o->pending_interest);
             $processed = 0;
-            $day = Carbon::parse($u->compound_through, $tz);
+            $matured = false;
+            $maturedTotal = '0.00';
+            $day = Carbon::parse($o->compound_through, $tz);
             $end = Carbon::parse($today, $tz);
 
             while ($day->lt($end) && ($maxDays === null || $processed < $maxDays)) {
                 $day = $day->copy()->addDay();
                 $ds = $day->toDateString();
-                if (! Market::isTradingDay($day->copy()->setTime(12, 0))) continue;          // weekend: no interest, the lot does not age
+                if (! Market::isTradingDay($day->copy()->setTime(12, 0))) continue;   // weekend: no interest, the lot does not age
 
-                // group the day's earning lots by the order they belong to — each compounding order grows on its own
-                $groups = [];
-                foreach ($lots as $l) {
-                    if ($l['days_left'] <= 0 || $l['created_on'] > $ds) continue;   // a lot never earns before its own purchase day
-                    $groups[(int) ($l['order_id'] ?? 0)][] = $l['id'];
-                }
-                if (! $groups) continue;
-
-                $totalOpening = '0.00'; $totalInterest = '0.00'; $totalMatured = '0.00';
-
-                foreach ($groups as $groupKey => $lotIds) {
-                    $orderId = $groupKey ?: null;
-                    $opening = '0.00';
-                    foreach ($lots as $l) if (in_array($l['id'], $lotIds, true)) $opening = Money::add($opening, $l['amount']);
-                    $interest = Money::pct($opening, $rate);
-                    $totalOpening = Money::add($totalOpening, $opening);
-                    $totalInterest = Money::add($totalInterest, $interest);
-
-                    // interest never auto-routes: it just piles up, undecided, until the member calls decideInterest()
-                    if ($orderId && Money::pos($interest)) $pending[$orderId] = Money::add($pending[$orderId] ?? '0.00', $interest);
-
-                    // age this order's lot; if its principal has just finished its cycle, freeze the whole order
-                    $maturedNow = false;
-                    foreach ($lots as &$l) {
-                        if ((int) ($l['order_id'] ?? 0) !== $groupKey || $l['days_left'] <= 0 || $l['created_on'] > $ds) continue;
-                        $l['days_left']--;
-                        DB::table('compound_lots')->where('id', $l['id'])->update(['days_left' => $l['days_left']]);
-                        if ($l['is_principal']) {
-                            DB::table('orders')->where('id', $orderId)->increment('paid_days');
-                            if ($l['days_left'] === 0) $maturedNow = true;
-                        }
-                    }
-                    unset($l);
-
-                    if ($maturedNow && $orderId) {
-                        $maturedTotal = '0.00';
-                        foreach ($lots as &$l) {
-                            if ((int) ($l['order_id'] ?? 0) !== $groupKey) continue;
-                            $maturedTotal = Money::add($maturedTotal, $l['amount']);
-                            $l['days_left'] = 0;
-                            DB::table('compound_lots')->where('id', $l['id'])->update(['days_left' => 0]);
-                        }
-                        unset($l);
-                        $maturedTotal = Money::add($maturedTotal, $pending[$orderId] ?? '0.00');   // sweep any undecided interest in — nothing is lost
-                        $pending[$orderId] = '0.00';
-                        DB::table('orders')->where('id', $orderId)->update(['status' => 'matured', 'matured_balance' => $maturedTotal, 'pending_interest' => '0.00']);
-                        $totalMatured = Money::add($totalMatured, $maturedTotal);
-                    }
-                }
-
-                $closing = array_reduce($lots, fn ($c, $l) => $l['days_left'] > 0 ? Money::add($c, $l['amount']) : $c, '0.00');
-                DB::table('compound_ledger')->insertOrIgnore(['user_id' => $userId, 'day' => $ds, 'mode' => 'pending', 'opening' => $totalOpening, 'interest' => $totalInterest, 'expiring' => $totalMatured, 'closing' => $closing]);
+                $interest = Money::pct($amount, $rate);
+                $pending = Money::add($pending, $interest);
+                $daysLeft--;
+                DB::table('orders')->where('id', $orderId)->increment('paid_days');
                 $processed++;
+
+                $expiring = '0.00';
+                if ($daysLeft <= 0) {
+                    $matured = true;
+                    $maturedTotal = Money::add($amount, $pending);   // sweep any undecided interest in — nothing is lost
+                    $pending = '0.00';
+                    $expiring = $maturedTotal;
+                }
+                DB::table('compound_ledger')->insertOrIgnore([
+                    'user_id' => $o->user_id, 'order_id' => $orderId, 'day' => $ds, 'mode' => 'pending',
+                    'opening' => $amount, 'interest' => $interest, 'expiring' => $expiring, 'closing' => $matured ? '0.00' : $amount,
+                ]);
+                if ($matured) break;   // this order is done — nothing more to walk for it
             }
-            // persist whatever pending interest is still undecided for orders that did not mature this run
-            foreach ($pending as $orderId => $amount) DB::table('orders')->where('id', $orderId)->update(['pending_interest' => $amount]);
-            DB::table('users')->where('id', $userId)->update(['compound_through' => $end->toDateString()]);
-            Snapshot::forget($userId);
+
+            DB::table('compound_lots')->where('id', $lot->id)->update(['days_left' => max(0, $daysLeft)]);
+            if ($matured) {
+                DB::table('orders')->where('id', $orderId)->update(['status' => 'matured', 'matured_balance' => $maturedTotal, 'pending_interest' => '0.00', 'compound_through' => $day->toDateString()]);
+            } else {
+                DB::table('orders')->where('id', $orderId)->update(['pending_interest' => $pending, 'compound_through' => $end->toDateString()]);
+            }
+            Snapshot::forget($o->user_id);
             return $processed;
         });
     }
@@ -252,7 +231,8 @@ class CompoundService
             // (capped); overwriting it here would let growth rolled into a cycle quietly escape the cap forever.
             $today = $this->today();
             DB::table('compound_lots')->insert(['user_id' => $userId, 'order_id' => $orderId, 'amount' => $value, 'is_principal' => true, 'created_on' => $today, 'days_left' => $cycle]);
-            DB::table('orders')->where('id', $orderId)->update(['status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0]);
+            // a fresh cycle is its own "purchase day" too — same one-day-early start as openLot()
+            DB::table('orders')->where('id', $orderId)->update(['status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0, 'compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
 
             Snapshot::forget($userId);
             return ['orderId' => $orderId, 'principal' => $value, 'through' => $today];
@@ -261,16 +241,22 @@ class CompoundService
 
     /**
      * TEST TOOL (admin panel only): instantly process N more trading days of compounding for one member, across
-     * all of their compounding orders at once (each still grows/matures on its own — see accrueUser() above).
+     * all of their compounding orders at once — each order still advances up to $days trading days entirely on
+     * its own clock (see accrueOrder() above), so one order maturing early never shortchanges another.
      */
     public function fastForward(int $userId, int $days): array
     {
         $days = max(1, min(400, (int) $days));
-        $u = User::find($userId);
-        if (! $u || ! $u->compound_through) throw new PlanException('This member has no compounding package.');
-        $farFuture = Carbon::parse($u->compound_through)->addDays($days * 3 + 30)->toDateString();   // a bound the day-count never actually reaches
-        $processed = $this->accrueUser($userId, $farFuture, $days);
+        $orderIds = DB::table('orders')->where('user_id', $userId)->where('option', 'Compounding')->where('status', 'running')
+            ->whereNotNull('compound_through')->pluck('id');
+        if ($orderIds->isEmpty()) throw new PlanException('This member has no compounding package.');
+        $processed = 0;
+        foreach ($orderIds as $orderId) {
+            $through = DB::table('orders')->where('id', $orderId)->value('compound_through');
+            $farFuture = Carbon::parse($through)->addDays($days * 3 + 30)->toDateString();   // a bound the day-count never actually reaches
+            $processed += $this->accrueOrder((int) $orderId, $farFuture, $days);
+        }
         if ($processed === 0) throw new PlanException('Nothing to advance — the member may be blocked, have no investment, or all lots already expired.');
-        return ['userId' => $userId, 'processedDays' => $processed, 'balance' => $this->balance($userId), 'through' => DB::table('users')->where('id', $userId)->value('compound_through')];
+        return ['userId' => $userId, 'processedDays' => $processed, 'balance' => $this->balance($userId)];
     }
 }
