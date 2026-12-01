@@ -581,6 +581,23 @@ try {
     eq('F1 is completely unaffected — still exactly 2 days, not re-processed or double-credited', (int) $orderF1->paid_days, 2);
     eq('F2\'s day-1 is dated its own true purchase day', DB::table('compound_ledger')->where('order_id', $orderF2->id)->value('day'), $earlyTue->toDateString());
 
+    section('fastForward (admin test tool) must not push an order\'s clock further than what it actually credited');
+    $gWeek = Carbon::parse($MON)->addWeeks(45);
+    at($gWeek->format('Y-m-d') . ' 06:30:00');
+    $CG = $mk('cmpg', null, null);
+    $plan->invest($CG->id, 100, 'Compounding');
+    $orderG = DB::table('orders')->where('user_id', $CG->id)->where('option', 'Compounding')->first();
+    $r = $comp->fastForward($CG->id, 1);                 // credit just 1 day, instantly
+    check('fastForward reports exactly 1 day processed', $r['processedDays'] === 1, json_encode($r));
+    $orderG = DB::table('orders')->where('id', $orderG->id)->first();
+    eq('compound_through sits right at the day actually credited, not the far-future bound fastForward uses internally for "room to run"', $orderG->compound_through, $gWeek->toDateString());
+    // the very next trading day should still be picked up normally by the real scheduler — proving the
+    // order was not accidentally parked months in the future by the line above
+    at($gWeek->copy()->addDay()->format('Y-m-d') . ' 06:30:00');
+    $comp->accrue();
+    $orderG = DB::table('orders')->where('id', $orderG->id)->first();
+    eq('day 2 is credited normally right on schedule the next day', (int) $orderG->paid_days, 2);
+
     section('E-mail — sender "New Era Trading", registration / withdrawal / OTP messages');
     config(['mail.default' => 'array']);
     app('mail.manager')->purge('array');

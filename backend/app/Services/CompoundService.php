@@ -142,7 +142,10 @@ class CompoundService
             if ($matured) {
                 DB::table('orders')->where('id', $orderId)->update(['status' => 'matured', 'matured_balance' => $maturedTotal, 'pending_interest' => '0.00', 'compound_through' => $day->toDateString()]);
             } else {
-                DB::table('orders')->where('id', $orderId)->update(['pending_interest' => $pending, 'compound_through' => $end->toDateString()]);
+                // $day, not $end: when $maxDays stops the loop early (fastForward), $end is an arbitrary far-future
+                // bound with room to run, not where processing actually stopped — using it here would silently
+                // skip this order for real-time accrue() until the clock catches up to that artificial date.
+                DB::table('orders')->where('id', $orderId)->update(['pending_interest' => $pending, 'compound_through' => $day->toDateString()]);
             }
             Snapshot::forget($o->user_id);
             return $processed;
