@@ -58,6 +58,7 @@ Route::middleware(['auth:sanctum', 'throttle:user', 'forget.snapshot'])->group(f
     Route::prefix('admin')->middleware('role:admin')->group(function () {
         Route::post('/members/{id}/block', [AdminController::class, 'block']);
         Route::post('/members/{id}/level-exempt', [AdminController::class, 'levelExempt']);
+        Route::post('/members/{id}/deduct', [AdminController::class, 'deduct']);
         Route::get('/members/{id}', [RiskController::class, 'member'])->whereNumber('id');
         Route::post('/members/{id}/revoke', [RiskController::class, 'revoke'])->whereNumber('id')->middleware('throttle:admin-action');
         Route::put('/members/{id}/contact', [RiskController::class, 'updateContact'])->whereNumber('id')->middleware('throttle:admin-action');

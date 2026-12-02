@@ -345,6 +345,7 @@
     },
     setBlocked: function (id, blocked) { return write('POST', '/admin/members/' + id + '/block', { blocked: !!blocked }); },
     setLevelExempt: function (id, exempt) { return write('POST', '/admin/members/' + id + '/level-exempt', { exempt: !!exempt }); },
+    deductWallet: function (id, amount, note, source) { return write('POST', '/admin/members/' + id + '/deduct', { amount: amount, note: note, source: source || 'income' }); },
     updateSettings: function (patch) { return write('PUT', '/admin/settings', patch); },
     addAnnouncement: function (text) { return write('POST', '/admin/announcements', { text: text }); },
     // custom deposit QR image (replaces the QR the site draws from the address)

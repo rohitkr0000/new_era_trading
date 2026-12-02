@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Notifier;
+use App\Services\PlanEngine;
 use App\Services\Snapshot;
 use App\Services\WalletService;
 use App\Support\Audit;
+use App\Support\Money;
 use App\Support\PlanException;
 use App\Support\Settings;
 use Illuminate\Http\JsonResponse;
@@ -19,7 +21,7 @@ use Illuminate\Support\Facades\Storage;
 /** Admin panel API (role = admin). */
 class AdminController extends Controller
 {
-    public function __construct(private WalletService $wallet) {}
+    public function __construct(private WalletService $wallet, private PlanEngine $plan) {}
 
     private function admin(Request $request): User
     {
@@ -47,6 +49,41 @@ class AdminController extends Controller
         $u->level_unlock_exempt = (bool) $request->boolean('exempt');
         $u->save();
         Audit::log($u->level_unlock_exempt ? 'member.level-exempt-on' : 'member.level-exempt-off', $request->user(), 'user#' . $u->id, ['code' => $u->code]);
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Admin-initiated manual deduction from a member's wallet (income by default, or purchase) — for correcting
+     * a mistake, recovering a wrongly-issued credit, or a policy penalty. A reason is required; it is stored on
+     * the deduction itself (shown in Admin -> Company Wallet, same place as fees and forfeits) and audit-logged.
+     */
+    public function deduct(Request $request, int $id): JsonResponse
+    {
+        $admin = $this->admin($request);
+        $d = $request->validate([
+            'amount' => 'required|numeric|min:0.01',
+            'note' => 'required|string|max:255',
+            'source' => 'nullable|in:income,purchase',
+        ]);
+        $source = $d['source'] ?? 'income';
+        $amount = Money::r($d['amount']);
+
+        DB::transaction(function () use ($id, $amount, $source, $d, $admin) {
+            $u = User::where('role', 'member')->lockForUpdate()->findOrFail($id);
+            if ($source === 'purchase') {
+                if (Money::cmp($u->purchase_wallet, $amount) < 0) throw new PlanException('Insufficient purchase wallet balance.');
+                $this->plan->walletMove($u, 'admin-deduct', Money::sub('0', $amount), 'Admin deduction: ' . $d['note']);
+            } else {
+                if (Money::cmp($u->wallet, $amount) < 0) throw new PlanException('Insufficient income wallet balance.');
+                $this->plan->debit($u, 'admin-deduct', $amount, 'Admin deduction: ' . $d['note']);
+            }
+            DB::table('deductions')->insert([
+                'user_id' => $u->id, 'withdrawal_id' => null, 'type' => 'admin_deduction',
+                'note' => $d['note'] . ' (by ' . $admin->name . ')', 'amount' => $amount, 'status' => 'Deducted', 'created_at' => Carbon::now(),
+            ]);
+            Audit::log('admin.deduct', $admin, 'user#' . $u->id, ['code' => $u->code, 'amount' => $amount, 'source' => $source, 'note' => $d['note']]);
+        });
+
         return response()->json(['ok' => true]);
     }
 

@@ -116,6 +116,7 @@
       (openAlerts.length ? UI.badge(openAlerts.length + ' open alert' + (openAlerts.length > 1 ? 's' : ''), 'red') : '') +
       '<div class="grow"><button class="btn btn-sm ' + (u.blocked ? 'btn-success' : 'btn-danger') + '" id="mBlock">' + (u.blocked ? 'Unblock member' : 'Block member') + '</button>' +
       '<button class="btn btn-sm btn-outline" id="mLevelExempt">' + (u.levelUnlockExempt ? 'Remove 12-level exemption' : 'Exempt from 12-level unlock rule') + '</button>' +
+      '<button class="btn btn-sm btn-outline" id="mDeduct">Deduct amount</button>' +
       '<button class="btn btn-sm btn-ghost" id="mRevoke">Sign out everywhere (' + u.sessions + ')</button>' +
       '<button class="btn btn-sm btn-ghost" data-close>Close</button></div></div>';
 
@@ -231,6 +232,20 @@
       var ne = !u.levelUnlockExempt;
       if (ne && !window.confirm('Exempt ' + u.name + ' from the 12-level unlock rule? All 12 levels will pay this account regardless of their own direct-referral count.')) return;
       Store.setLevelExempt(u.id, ne).then(function (r) { UI.toast(r.ok ? (ne ? 'Exemption granted' : 'Exemption removed') : r.error, r.ok ? 'ok' : 'err'); if (r.ok) reload(); });
+    };
+    m.box.querySelector('#mDeduct').onclick = function () {
+      var src = window.confirm('Deduct from the INCOME wallet (' + money(u.wallet) + ')? Cancel to deduct from the purchase wallet (' + money(u.purchaseWallet) + ') instead.') ? 'income' : 'purchase';
+      var raw = window.prompt('Deduct how much from ' + u.name + '’s ' + src + ' wallet?', '');
+      if (raw === null) return;
+      var amount = parseFloat(raw);
+      if (!(amount > 0)) return UI.toast('Enter an amount greater than 0', 'err');
+      var note = window.prompt('Reason for this deduction (required, shown in Company Wallet and the audit log):', '');
+      if (!note) return UI.toast('A reason is required', 'err');
+      if (!window.confirm('Deduct ' + money(amount) + ' from ' + u.name + '’s ' + src + ' wallet? This cannot be undone automatically.')) return;
+      Store.deductWallet(u.id, amount, note, src).then(function (r) {
+        UI.toast(r.ok ? 'Deducted ' + money(amount) : r.error, r.ok ? 'ok' : 'err');
+        if (r.ok) { reload(); if (global.__membersRedraw) global.__membersRedraw(); }
+      });
     };
     m.box.querySelector('#mRevoke').onclick = function () {
       if (!window.confirm('Sign ' + u.name + ' out of every device? They can log in again with their password.')) return;
