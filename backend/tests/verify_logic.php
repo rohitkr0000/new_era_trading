@@ -364,6 +364,7 @@ try {
     check('purchase of $12 is accepted (any whole-dollar amount is fine now)', (bool) $plan->purchase($A1->fresh(), 12, 'purchase'));
     throws('purchase below $5 rejected', fn () => $plan->purchase($A1->fresh(), 4, 'purchase'), 'Minimum');
     throws('purchase of $12.50 rejected (not a whole number)', fn () => $plan->purchase($A1->fresh(), 12.5, 'purchase'), 'whole number');
+    throws('a package can no longer be bought from the income wallet — purchase wallet (deposit) only', fn () => $plan->purchase($A1->fresh(), 10, 'income'), 'purchase wallet');
 
     section('P2P — 5% company charge, recipient shown before confirming, weekends allowed');
     $P1 = $mk('p2pa', $root0, 100); $P2 = $mk('p2pb', $root0, 100);

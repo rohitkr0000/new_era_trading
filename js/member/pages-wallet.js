@@ -94,8 +94,7 @@
       var quick = [5, 10, 25, 50, 100, 250, 500];
       el.innerHTML = balances(me) + '<div class="m-split wide-l">' +
         M.card('Buy a package', '<div class="m-alert" hidden id="buyErr"></div><form id="buyForm" class="m-form">' +
-          '<div class="m-seg"><label><input type="radio" name="src" value="purchase" checked><span>' + M.icon('wallet') + '<b>Purchase wallet</b><small>' + M.money(me.purchaseWallet || 0) + ' · Investment</small></span></label>' +
-          '<label><input type="radio" name="src" value="income"><span>' + M.icon('coins') + '<b>Income wallet</b><small>' + M.money(me.wallet) + ' · Compounding</small></span></label></div>' +
+          '<p class="m-note" style="margin-top:0">Paid from your <b>purchase wallet</b> (' + M.money(me.purchaseWallet || 0) + ') — deposit USDT first if you need more. Packages can only be funded by a deposit, never from your income wallet.</p>' +
           '<label class="m-lbl" style="display:block;font-weight:700;margin:.2rem 0 .4rem">Interest type</label>' +
           '<div class="m-seg" style="grid-template-columns:1fr"><label><input type="radio" name="payout" value="compound" checked><span>' + M.icon('trend') + '<b>Compounding</b><small>' + S.roiPct + '% added daily, interest on interest. Pick anytime whether to keep compounding or get it paid to your income wallet from <a href="#/wallet/compounding">Compounding</a>.</small></span></label></div>' +
           M.field('Package amount (USD)', '<input name="amount" type="number" min="' + S.minJoin + '" step="1" required placeholder="' + S.currency + S.minJoin + ', ' + S.currency + (S.minJoin + 1) + ', ' + S.currency + (S.minJoin + 2) + '…">', 'Minimum ' + S.currency + S.minJoin + ', any whole dollar amount from there (no cents).') +
@@ -123,11 +122,11 @@
       el.querySelectorAll('[data-amt]').forEach(function (b) { b.onclick = function () { f.amount.value = b.dataset.amt; calc(); }; });
       f.onsubmit = function (e) {
         e.preventDefault();
-        var amount = Number(f.amount.value), src = f.src.value, al = document.getElementById('buyErr');
+        var amount = Number(f.amount.value), src = 'purchase', al = document.getElementById('buyErr');
         if (!amount || amount < S.minJoin) return M.alert(al, 'Minimum amount is ' + S.currency + S.minJoin + '.');
         if (Math.round(amount) !== amount) return M.alert(al, 'Amount must be a whole number, no cents.');
         M.confirm('Confirm ' + (retopup ? 'retopup' : 'joining'), '<ul class="m-kv"><li><span>Amount</span><b>' + M.money(amount) + '</b></li>' +
-          '<li><span>Pay from</span><b>' + (src === 'income' ? 'Income wallet (compounding)' : 'Purchase wallet') + '</b></li>' +
+          '<li><span>Pay from</span><b>Purchase wallet</b></li>' +
           '<li><span>ROI per trading day</span><b class="pos">+' + M.money(amount * S.roiPct / 100) + '</b></li></ul>', 'Continue').then(function (ok) {
           return ok ? M.askPin(me.id) : null;
         }).then(function (pin) {

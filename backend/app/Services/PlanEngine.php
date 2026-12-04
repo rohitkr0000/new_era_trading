@@ -321,25 +321,22 @@ class PlanEngine
     }
 
     /**
-     * Member buys a package from the purchase wallet or the income wallet (re-invest).
+     * Member buys a package — from the purchase wallet only (deposit USDT first), never from income, so every
+     * package can always be traced back to a real deposit.
      * $mode: "simple" = the daily 5% is paid to the wallet · "compound" = the daily 5% is added to the compounding balance.
      */
     public function purchase(User $member, $amount, string $source, string $mode = 'simple'): array
     {
         if (! in_array($mode, ['simple', 'compound'], true)) throw new PlanException('Choose simple interest or compounding.');
+        if ($source !== 'purchase') throw new PlanException('Packages can only be bought from the purchase wallet — deposit USDT first.');
         $s = Settings::all();
         $amount = Money::r($amount);
         $this->checkAmount($amount, 'package amount');
 
-        return DB::transaction(function () use ($member, $amount, $source, $mode, $s) {
+        return DB::transaction(function () use ($member, $amount, $mode, $s) {
             $u = User::lockForUpdate()->findOrFail($member->id);
-            if ($source === 'income') {
-                if (Money::cmp($u->wallet, $amount) < 0) throw new PlanException('Insufficient income wallet balance.');
-                $this->debit($u, 'purchase', $amount, 'Package purchase (re-invest from income wallet)');
-            } else {
-                if (Money::cmp($u->purchase_wallet, $amount) < 0) throw new PlanException('Insufficient purchase wallet balance — deposit USDT first.');
-                $this->walletMove($u, 'purchase', Money::sub('0', $amount), (Money::pos($u->invested) ? 'Retopup' : 'Joining') . ' package ' . $s['currency'] . $amount);
-            }
+            if (Money::cmp($u->purchase_wallet, $amount) < 0) throw new PlanException('Insufficient purchase wallet balance — deposit USDT first.');
+            $this->walletMove($u, 'purchase', Money::sub('0', $amount), (Money::pos($u->invested) ? 'Retopup' : 'Joining') . ' package ' . $s['currency'] . $amount);
             return $this->invest($u->id, $amount, $mode === 'compound' ? 'Compounding' : 'Investment');
         });
     }

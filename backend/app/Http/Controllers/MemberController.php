@@ -71,7 +71,7 @@ class MemberController extends Controller
     public function purchase(Request $request): JsonResponse
     {
         $u = $this->member($request);
-        $d = $request->validate(['amount' => 'required|numeric|min:0', 'source' => 'required|in:purchase,income', 'mode' => 'nullable|in:simple,compound', 'pin' => 'required']);
+        $d = $request->validate(['amount' => 'required|numeric|min:0', 'source' => 'required|in:purchase', 'mode' => 'nullable|in:simple,compound', 'pin' => 'required']);
         $this->checkPin($request);
         $r = $this->plan->purchase($u, $d['amount'], $d['source'], $d['mode'] ?? 'simple');
         Audit::log('package.purchase', $u, 'order#' . $r['orderId'], ['amount' => $d['amount'], 'source' => $d['source'], 'mode' => $d['mode'] ?? 'simple']);
