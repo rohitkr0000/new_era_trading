@@ -17,11 +17,12 @@
   <div class="card mt">
     <div class="card-head">
       <h3>Deposit requests</h3>
-      <div class="row" style="gap:.5rem;flex-wrap:wrap">
-        <select id="filter" style="max-width:180px"><option value="pending">Pending</option><option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
-        <input type="date" id="from" title="From date"> <span class="muted">to</span> <input type="date" id="to" title="To date">
-        <button type="button" class="btn btn-sm btn-outline" id="csvBtn">⬇ Download CSV</button>
-      </div>
+    </div>
+    <div class="toolbar">
+      <div class="field"><label for="filter">Status</label><select id="filter"><option value="pending">Pending</option><option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></div>
+      <div class="field"><label for="from">From date</label><input type="date" id="from"></div>
+      <div class="field"><label for="to">To date</label><input type="date" id="to"></div>
+      <div class="field"><label>&nbsp;</label><button type="button" class="btn btn-outline" id="csvBtn">⬇ Download CSV</button></div>
     </div>
     <p class="hint">Every hash is checked on the blockchain for free (USDT sent to the company address, amount confirmed) — no API key needed. Approval credits the member's purchase wallet.</p>
     <div id="list"></div>
