@@ -32,7 +32,6 @@
           <div class="field"><label for="capm">How a member becomes "Working" (5X)</label><select id="capm"><option value="business">Level-1 business reaches a multiple of own investment</option><option value="directs">Number of active direct referrals</option></select></div>
           <div class="field"><label for="capb">Level-1 business needed (× own investment)</label><input id="capb" type="number" min="0" step="0.5"></div>
           <div class="field"><label for="capd">Active directs that unlock all 12 levels</label><input id="capd" type="number" min="0" step="1"></div>
-          <div class="field"><label for="jm">Joining / retopup in multiples of ($)</label><input id="jm" type="number" min="1" step="1"></div>
         </div>
         <div class="field"><label style="font-weight:500;display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="lvl" style="width:auto"> Unlock income levels one by one (level k needs k active direct referrals)</label></div>
         <p class="hint">Changes apply to future credits only; past income is never recalculated. Fixed returns combined with referral income are regulated or prohibited in many countries — confirm the legal position before launch.</p>
@@ -96,7 +95,7 @@
     var list = function (v) { return v.split(',').map(function (x) { return parseFloat(x); }).filter(function (x) { return !isNaN(x) && x >= 0; }); };
 
     $('roi').value = S.roiPct; $('roidays').value = S.roiDays; $('rch').value = S.roiCreditHour == null ? 0 : S.roiCreditHour; $('rcm').value = S.roiCreditMinute == null ? 0 : S.roiCreditMinute; $('direct').value = S.directPct; $('retopup').value = S.retopupPct;
-    $('levels').value = S.levelPct.join(','); $('capn').value = S.capNonWorking; $('capw').value = S.capWorking; $('capd').value = S.capDirectsRequired; $('capm').value = S.capMode || 'business'; $('capb').value = S.capBusinessMultiple == null ? 5 : S.capBusinessMultiple; $('jm').value = S.joinMultiple; $('lvl').checked = !!S.levelUnlockPerLevel;
+    $('levels').value = S.levelPct.join(','); $('capn').value = S.capNonWorking; $('capw').value = S.capWorking; $('capd').value = S.capDirectsRequired; $('capm').value = S.capMode || 'business'; $('capb').value = S.capBusinessMultiple == null ? 5 : S.capBusinessMultiple; $('lvl').checked = !!S.levelUnlockPerLevel;
     $('minj').value = S.minJoin; $('minw').value = S.minWithdraw; $('mult').value = S.withdrawMultiple; $('fee').value = S.withdrawFeePct; $('p2p').value = S.p2pFeePct == null ? 5 : S.p2pFeePct;
     $('ws').value = S.withdrawStart; $('we').value = S.withdrawEnd; $('rh').value = S.receiptHours; $('tz').value = S.timezone;
     $('evr').checked = !!S.emailVerifyRequired; $('aad').checked = !!S.autoApproveDeposits;
@@ -143,7 +142,7 @@
       Store.updateSettings({
         roiPct: num('roi', 0), roiDays: Math.max(0, Math.round(num('roidays', 0))), roiCreditHour: Math.max(0, Math.min(23, Math.round(num('rch', 0)))), roiCreditMinute: Math.max(0, Math.min(59, Math.round(num('rcm', 0)))), directPct: num('direct', 0), retopupPct: num('retopup', 0),
         levelPct: list($('levels').value), capNonWorking: num('capn', 0), capWorking: num('capw', 0), capDirectsRequired: Math.max(0, Math.round(num('capd', 12))), capMode: $('capm').value, capBusinessMultiple: num('capb', 5),
-        joinMultiple: num('jm', 5), levelUnlockPerLevel: $('lvl').checked,
+        levelUnlockPerLevel: $('lvl').checked,
         minJoin: num('minj', 1), minWithdraw: num('minw', 0), withdrawMultiple: num('mult', 0), withdrawFeePct: num('fee', 0), p2pFeePct: num('p2p', 5),
         withdrawStart: num('ws', 10), withdrawEnd: num('we', 14), receiptHours: num('rh', 24), timezone: tz,
         tradingDays: [].slice.call(document.querySelectorAll('#days input:checked')).map(function (c) { return +c.value; }),

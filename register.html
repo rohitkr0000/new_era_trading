@@ -97,14 +97,14 @@
     if (!Store.isDemo()) {
       document.getElementById('amountField').hidden = true; form.amount.disabled = true;
       var live = document.createElement('p'); live.className = 'muted small';
-      live.textContent = 'After signing up: verify your e-mail, deposit USDT, then activate a package (from $' + (S.minJoin || 5) + ', in multiples of $' + (S.joinMultiple || 5) + ').';
+      live.textContent = 'After signing up: verify your e-mail, deposit USDT, then activate a package (any whole dollar amount from $' + (S.minJoin || 5) + ').';
       document.getElementById('amountField').after(live);
     }
-    // joining amount (plan: minimum joining $5)
-    S.minJoin = S.minJoin || 5; S.joinMultiple = S.joinMultiple || 5; S.currency = S.currency || '$';
-    form.amount.min = S.minJoin; form.amount.step = S.joinMultiple;
-    form.amount.placeholder = S.currency + S.minJoin + ', ' + S.currency + S.minJoin * 2 + ', ' + S.currency + S.minJoin * 3 + '… (leave empty to activate later)';
-    if (Store.isDemo()) document.getElementById('amountHint').textContent = 'Minimum ' + S.currency + S.minJoin + ', then in multiples of ' + S.currency + S.joinMultiple + ' (5, 10, 15, 20…). Payment is simulated in this demo.';
+    // joining amount (plan: minimum joining $5, any whole dollar amount from there)
+    S.minJoin = S.minJoin || 5; S.currency = S.currency || '$';
+    form.amount.min = S.minJoin; form.amount.step = 1;
+    form.amount.placeholder = S.currency + S.minJoin + ', ' + S.currency + (S.minJoin + 1) + ', ' + S.currency + (S.minJoin + 2) + '… (leave empty to activate later)';
+    if (Store.isDemo()) document.getElementById('amountHint').textContent = 'Minimum ' + S.currency + S.minJoin + ', any whole dollar amount from there (no cents). Payment is simulated in this demo.';
 
     // prefill from link (?sponsor=NET1001&parent=u_1005)
     if (params.get('sponsor')) form.sponsorCode.value = params.get('sponsor');

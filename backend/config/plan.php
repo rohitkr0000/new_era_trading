@@ -18,7 +18,7 @@ return [
     'capBusinessMultiple' => 5,   // level-1 (direct team) business must reach this multiple of the member's own invested amount
     'capDirectsRequired' => 12,   // active direct referrals that unlock all 12 income levels (and the 5X cap when capMode = 'directs')
     'levelUnlockPerLevel' => true, // level k income is unlocked only with ≥ k active direct referrals
-    'joinMultiple'     => 5,      // joining / retopup amounts must be multiples of this ($5, $10, $15 …)
+    'joinMultiple'     => 5,      // kept for reference only — no longer enforced; joining/retopup now just needs a whole-dollar amount ≥ minJoin
     'minJoin'          => 5,
     'minWithdraw'      => 5,
     'withdrawMultiple' => 5,

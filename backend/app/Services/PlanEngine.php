@@ -169,9 +169,8 @@ class PlanEngine
     {
         $s = Settings::all();
         if (Money::cmp($amount, $s['minJoin']) < 0) throw new PlanException('Minimum ' . $label . ' is ' . $s['currency'] . (float) $s['minJoin'] . '.');
-        $m = Money::r($s['joinMultiple']);
-        if (Money::pos($m) && bccomp(bcmod(Money::r($amount), $m, 2), '0', 2) !== 0) {
-            throw new PlanException(ucfirst($label) . ' must be in multiples of ' . $s['currency'] . (float) $m . ' (5, 10, 15, 20…).');
+        if (bccomp(bcmod(Money::r($amount), '1', 2), '0', 2) !== 0) {
+            throw new PlanException(ucfirst($label) . ' must be a whole number, no cents (e.g. ' . $s['currency'] . ($s['minJoin'] + 1) . ', ' . $s['currency'] . ($s['minJoin'] + 2) . '…).');
         }
     }
 

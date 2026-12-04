@@ -83,18 +83,19 @@ try {
     eq('withdraw min / multiple', $S['minWithdraw'] . '/' . $S['withdrawMultiple'], '5/5');
     eq('withdrawal window', $S['withdrawStart'] . '-' . $S['withdrawEnd'], '10-14'); eq('currency', $S['currency'], '$');
 
-    section('Amounts — $5 minimum, multiples of $5 only');
+    section('Amounts — $5 minimum, any whole dollar amount from there (no cents)');
     at($MON);
     $root0 = $mk('amtroot', null, 100);
-    foreach ([5, 10, 15, 25, 100] as $ok) {
+    foreach ([5, 7, 10, 12, 15, 18, 25, 100, 101] as $ok) {
         $m = $mk("amt$ok", $root0, $ok);
         check("joining with \$$ok is accepted", Money::r($m->invested) === Money::r($ok));
     }
     throws('$4 is below the minimum', fn () => $mk('amt4', $root0, 4), 'Minimum');
-    foreach ([7, 12, 18, 22.5, 101] as $bad) throws("joining with \$$bad is rejected (not a multiple of 5)", fn () => $mk('bad' . str_replace('.', '_', (string) $bad), $root0, $bad), 'multiples of');
+    throws('$22.50 is rejected (not a whole number)', fn () => $mk('amt22_5', $root0, 22.5), 'whole number');
     $someone = $mk('retop', $root0, 10);
-    throws('retopup $12 is rejected', fn () => $plan->invest($someone->id, 12), 'multiples of');
+    check('retopup $12 is accepted', (bool) $plan->invest($someone->id, 12));
     throws('retopup $3 is rejected', fn () => $plan->invest($someone->id, 3), 'Minimum');
+    throws('retopup $15.25 is rejected (not a whole number)', fn () => $plan->invest($someone->id, 15.25), 'whole number');
     check('retopup $15 is accepted', (bool) $plan->invest($someone->id, 15));
 
     section('One account per email and per mobile number');
@@ -360,8 +361,9 @@ try {
     eq('retopup from the purchase wallet debits it', $A1->fresh()->purchase_wallet, '30.00');
     eq('invested increases by the purchase', Money::sub($A1->fresh()->invested, $inv0), '40.00');
     throws('purchase above the purchase-wallet balance rejected', fn () => $plan->purchase($A1->fresh(), 500, 'purchase'), 'Insufficient purchase');
-    throws('purchase of $12 rejected (multiples of $5)', fn () => $plan->purchase($A1->fresh(), 12, 'purchase'), 'multiples of');
+    check('purchase of $12 is accepted (any whole-dollar amount is fine now)', (bool) $plan->purchase($A1->fresh(), 12, 'purchase'));
     throws('purchase below $5 rejected', fn () => $plan->purchase($A1->fresh(), 4, 'purchase'), 'Minimum');
+    throws('purchase of $12.50 rejected (not a whole number)', fn () => $plan->purchase($A1->fresh(), 12.5, 'purchase'), 'whole number');
 
     section('P2P — 5% company charge, recipient shown before confirming, weekends allowed');
     $P1 = $mk('p2pa', $root0, 100); $P2 = $mk('p2pb', $root0, 100);

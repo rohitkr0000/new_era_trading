@@ -177,8 +177,8 @@
     var tab = 'si', deposit = 100;
     var lvTotal = Math.round(S.levelPct.reduce(function (a, b) { return a + b; }, 0) * 100) / 100;
 
-    var inputs = '<div class="calc-f"><label for="cDep">Deposit (' + cur + ')</label><input id="cDep" type="number" min="' + S.minJoin + '" step="' + S.joinMultiple + '" value="100">' +
-      '<small>From ' + cur + S.minJoin + ', in multiples of ' + cur + S.joinMultiple + '</small></div>';
+    var inputs = '<div class="calc-f"><label for="cDep">Deposit (' + cur + ')</label><input id="cDep" type="number" min="' + S.minJoin + '" step="1" value="100">' +
+      '<small>From ' + cur + S.minJoin + ', any whole dollar amount</small></div>';
     if (admin) {
       inputs += '<div class="calc-f"><label for="cRate">Daily ROI (%)</label><input id="cRate" type="number" min="0" step="0.1" value="' + S.roiPct + '"></div>' +
         '<div class="calc-f"><label for="cCyc">Cycle (days)</label><input id="cCyc" type="number" min="1" step="1" value="' + (S.roiDays || 25) + '"></div>' +

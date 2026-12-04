@@ -98,7 +98,7 @@
           '<label><input type="radio" name="src" value="income"><span>' + M.icon('coins') + '<b>Income wallet</b><small>' + M.money(me.wallet) + ' · Compounding</small></span></label></div>' +
           '<label class="m-lbl" style="display:block;font-weight:700;margin:.2rem 0 .4rem">Interest type</label>' +
           '<div class="m-seg" style="grid-template-columns:1fr"><label><input type="radio" name="payout" value="compound" checked><span>' + M.icon('trend') + '<b>Compounding</b><small>' + S.roiPct + '% added daily, interest on interest. Pick anytime whether to keep compounding or get it paid to your income wallet from <a href="#/wallet/compounding">Compounding</a>.</small></span></label></div>' +
-          M.field('Package amount (USD)', '<input name="amount" type="number" min="' + S.minJoin + '" step="' + S.joinMultiple + '" required placeholder="' + S.currency + S.minJoin + ', ' + S.currency + (S.minJoin * 2) + ', ' + S.currency + (S.minJoin * 3) + '…">', 'Minimum ' + S.currency + S.minJoin + ', then in multiples of ' + S.currency + S.joinMultiple + ' (5, 10, 15, 20, 25…).') +
+          M.field('Package amount (USD)', '<input name="amount" type="number" min="' + S.minJoin + '" step="1" required placeholder="' + S.currency + S.minJoin + ', ' + S.currency + (S.minJoin + 1) + ', ' + S.currency + (S.minJoin + 2) + '…">', 'Minimum ' + S.currency + S.minJoin + ', any whole dollar amount from there (no cents).') +
           '<div class="m-amts">' + quick.map(function (q) { return '<button type="button" class="mbtn line sm" data-amt="' + q + '">' + S.currency + q + '</button>'; }).join('') + '</div>' +
           '<ul class="m-kv sum" id="buySum"></ul>' +
           '<button class="mbtn gold block" type="submit">' + M.icon('package') + 'Buy Package</button></form>', { icon: 'package' }) +
@@ -125,7 +125,7 @@
         e.preventDefault();
         var amount = Number(f.amount.value), src = f.src.value, al = document.getElementById('buyErr');
         if (!amount || amount < S.minJoin) return M.alert(al, 'Minimum amount is ' + S.currency + S.minJoin + '.');
-        if (Math.round(amount * 100) % Math.round(S.joinMultiple * 100) !== 0) return M.alert(al, 'Amount must be in multiples of ' + S.currency + S.joinMultiple + ' (5, 10, 15, 20…).');
+        if (Math.round(amount) !== amount) return M.alert(al, 'Amount must be a whole number, no cents.');
         M.confirm('Confirm ' + (retopup ? 'retopup' : 'joining'), '<ul class="m-kv"><li><span>Amount</span><b>' + M.money(amount) + '</b></li>' +
           '<li><span>Pay from</span><b>' + (src === 'income' ? 'Income wallet (compounding)' : 'Purchase wallet') + '</b></li>' +
           '<li><span>ROI per trading day</span><b class="pos">+' + M.money(amount * S.roiPct / 100) + '</b></li></ul>', 'Continue').then(function (ok) {
