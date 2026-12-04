@@ -64,7 +64,6 @@ class DatabaseSeeder extends Seeder
 
         $at(null); $plan->accrue();                                                     // ROI up to now
         $at($real->copy()->subHours(36));
-        $wallet->transferToPurchase($root->fresh(), 10);
         $wallet->requestWithdrawal($root->fresh(), 15, 'USDT BEP20', $root->usdt_address, true);
         $wallet->processWithdrawal((int) DB::table('withdrawals')->max('id'), 'approved');
         $at($real->copy()->subHours(7));

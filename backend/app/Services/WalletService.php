@@ -80,19 +80,6 @@ class WalletService
 
     /* ---------------- transfers ---------------- */
 
-    public function transferToPurchase(User $member, $amount): void
-    {
-        $amount = Money::r($amount);
-        if (! Money::pos($amount)) throw new PlanException('Enter a valid amount.');
-        DB::transaction(function () use ($member, $amount) {
-            $u = User::lockForUpdate()->findOrFail($member->id);
-            if (Money::cmp($amount, $u->wallet) > 0) throw new PlanException('Insufficient income wallet balance.');
-            $this->plan->debit($u, 'transfer', $amount, 'Transfer to purchase wallet');
-            $this->plan->walletMove($u, 'transfer-in', $amount, 'From income wallet');
-            DB::table('transfers')->insert(['kind' => 'self', 'from_id' => $u->id, 'to_id' => $u->id, 'amount' => $amount, 'created_at' => Carbon::now()]);
-        });
-    }
-
     /**
      * Checks a P2P transfer and shows what will happen (no money moves): the receiver's name for the confirmation step,
      * the company charge and what the receiver gets. Throws a PlanException when the transfer is not possible.

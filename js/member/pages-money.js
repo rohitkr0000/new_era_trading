@@ -146,33 +146,6 @@
     }
   });
 
-  M.page('/withdraw/self', {
-    title: 'Transfer in My Wallet',
-    render: function (el, ctx) {
-      var me = ctx.me;
-      el.innerHTML = '<div class="m-split">' +
-        M.card('Income wallet → purchase wallet', '<div class="m-flow"><div><small>Income wallet</small><b>' + M.money(me.wallet) + '</b></div><span>' + M.icon('right') + '</span><div><small>Purchase wallet</small><b>' + M.money(me.purchaseWallet || 0) + '</b></div></div>' +
-          '<div class="m-alert" hidden id="wsErr"></div><form id="wsForm" class="m-form">' +
-          M.field('Amount', '<input name="amount" type="number" min="1" step="0.01" required>', 'Use it to buy or upgrade packages, or send it to team members.') +
-          '<button class="mbtn gold block" type="submit">' + M.icon('swap') + 'Transfer</button></form>', { icon: 'swap' }) +
-        M.card('Why transfer?', '<ul class="m-rules"><li>' + M.icon('package') + '<div><b>Upgrade faster</b><span>Fund an upgrade from what you have earned.</span></div></li>' +
-          '<li>' + M.icon('users') + '<div><b>Support your team</b><span>Send purchase-wallet funds to a member with Wallet Transfer.</span></div></li>' +
-          '<li>' + M.icon('percent') + '<div><b>No fee</b><span>Transfers between your own wallets are free.</span></div></li></ul>', { icon: 'spark' }) + '</div>';
-      document.getElementById('wsForm').onsubmit = function (e) {
-        e.preventDefault();
-        var a = this.amount.value;
-        M.askPin(me.id).then(function (pin) {
-          if (!pin) return null;
-          return Store.transferToPurchase(me.id, a, pin).then(function (r) {
-            if (!r.ok) return M.alert(document.getElementById('wsErr'), r.error);
-            M.toast('Moved ' + M.money(a) + ' to your purchase wallet');
-            M.go('/withdraw/transfers');
-          });
-        });
-      };
-    }
-  });
-
   M.page('/withdraw/transfers', {
     title: 'Transfer History',
     render: function (el, ctx) {

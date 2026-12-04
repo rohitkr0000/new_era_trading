@@ -38,7 +38,6 @@ Route::middleware(['auth:sanctum', 'throttle:user', 'forget.snapshot'])->group(f
     Route::prefix('member')->group(function () {
         Route::post('/purchase', [MemberController::class, 'purchase']);
         Route::post('/deposits', [MemberController::class, 'deposit']);
-        Route::post('/transfer-self', [MemberController::class, 'transferSelf']);
         Route::get('/lookup/{code}', [MemberController::class, 'lookup'])->middleware('throttle:lookup');
         Route::post('/transfer/otp', [MemberController::class, 'transferOtp'])->middleware('throttle:otp-request');
         Route::post('/transfer', [MemberController::class, 'transferMember'])->middleware('throttle:otp-confirm');

@@ -34,7 +34,6 @@
     { id: 'withdraw', label: 'Withdraw', icon: 'bank', items: [
       ['/withdraw/request', 'Income Withdrawal', 'bank', 'Request a payout'],
       ['/withdraw/history', 'Withdrawal History', 'history', 'Payouts and their status'],
-      ['/withdraw/self', 'Transfer in My Wallet', 'swap', 'Income wallet → purchase wallet'],
       ['/withdraw/transfers', 'Transfer History', 'list', 'All wallet transfers'],
       ['/withdraw/deductions', 'Deduction History', 'percent', 'Service charges and fees']
     ] },

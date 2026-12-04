@@ -88,15 +88,6 @@ class MemberController extends Controller
         return response()->json(['ok' => true, 'status' => $row->status, 'verified' => $row->verified, 'note' => $row->verify_note]);
     }
 
-    public function transferSelf(Request $request): JsonResponse
-    {
-        $u = $this->member($request);
-        $d = $request->validate(['amount' => 'required|numeric|min:0', 'pin' => 'required']);
-        $this->checkPin($request);
-        $this->wallet->transferToPurchase($u, $d['amount']);
-        return response()->json(['ok' => true]);
-    }
-
     /** Confirmation step of a P2P transfer: type a member ID, see the name. */
     public function lookup(Request $request, string $code): JsonResponse
     {

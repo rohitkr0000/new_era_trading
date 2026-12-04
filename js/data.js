@@ -310,7 +310,6 @@
     withdrawCompoundOrder: function (orderId, pin) { return write('POST', '/member/compound/orders/' + orderId + '/withdraw', { pin: pin }); },
     recompoundOrder: function (orderId, pin) { return write('POST', '/member/compound/orders/' + orderId + '/recompound', { pin: pin }); },
     requestDeposit: function (userId, amount, txnId) { return write('POST', '/member/deposits', { amount: Number(amount), txnId: txnId }); },
-    transferToPurchase: function (userId, amount, pin) { return write('POST', '/member/transfer-self', { amount: Number(amount), pin: pin }); },
     // P2P is a 2-step flow: preview + e-mailed OTP first, then the transfer with the code
     lookupMember: function (code) { return req('GET', '/member/lookup/' + encodeURIComponent(String(code || '').trim())); },
     requestTransferOtp: function (toCode, amount, pin, source) { return req('POST', '/member/transfer/otp', { toCode: toCode, amount: Number(amount), source: source || 'purchase', pin: pin }); },
