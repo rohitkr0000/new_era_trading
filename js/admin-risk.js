@@ -456,6 +456,7 @@
   /* ---------- watcher: pending withdrawals / open tickets popup — visually separate from the security alerts above,
      and keeps reappearing every 30 minutes for as long as something is still waiting, not just once when it's new ---------- */
   var ACTION_SEEN_KEY = 'net_action_seen', ACTION_LAST_KEY = 'net_action_last_popup', REMIND_MS = 30 * 60 * 1000;
+  var LOGIN_POPUP_KEY = 'net_action_show_on_login';   // set by login.html right before redirecting in; read (and cleared) once, here
   var actionTimer = null;
   function getActionSeen() { try { return JSON.parse(localStorage.getItem(ACTION_SEEN_KEY) || '{}'); } catch (e) { return {}; } }
   function setActionSeen(s) { try { localStorage.setItem(ACTION_SEEN_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } }
@@ -520,7 +521,13 @@
       var hasNew = maxW > (seen.w || 0) || maxD > (seen.d || 0) || maxT > (seen.t || 0);
       var dueForReminder = (r.withdrawals.length || r.deposits.length || r.tickets.length) && (Date.now() - getActionLast() >= REMIND_MS);
       var onPage = ['payouts', 'deposits', 'tickets'].indexOf(document.body.dataset.page) !== -1;
-      if (hasNew && onPage) {
+      var justLoggedIn = false;
+      try { justLoggedIn = sessionStorage.getItem(LOGIN_POPUP_KEY) === '1'; sessionStorage.removeItem(LOGIN_POPUP_KEY); } catch (e) { /* ignore */ }
+      if (justLoggedIn && (r.withdrawals.length || r.deposits.length || r.tickets.length) && openModals === 0) {
+        // fresh login: show what's pending every single time, even if already seen/reminded before or sitting on that page
+        actionPopup(r.withdrawals, r.deposits, r.tickets);
+        setActionLast(Date.now());
+      } else if (hasNew && onPage) {
         // already looking at the relevant list (row shows up there on its own) — ring, but don't cover the page with a popup
         playAlertSound();
       } else if ((hasNew || dueForReminder) && openModals === 0 && !onPage) {
