@@ -63,6 +63,16 @@
         rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') +
         '</tbody></table></div>';
     },
+    // downloads header+rows (plain text cells, not HTML) as name.csv
+    csv: function (name, header, rows) {
+      var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var text = [header].concat(rows).map(function (r) { return r.map(q).join(','); }).join('\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+      a.download = name + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    },
     // absolute URL of the public register page with a sponsor code (works from file:// too)
     referralLink: function (code, base) {
       return new URL((base || '') + 'register.html?sponsor=' + encodeURIComponent(code), location.href).href;

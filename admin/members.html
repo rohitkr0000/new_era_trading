@@ -33,6 +33,7 @@
   var me = Layout.mount();
   if (me) {
     var $ = function (id) { return document.getElementById(id); };
+    var HIDDEN_FROM_LIST = ['111114'];   // founder/company accounts kept out of casual browsing — searching their exact code still finds them
     var flags = {};   // open alerts per member, shown as a red ⚠ tag next to the name
     function loadFlags() {
       Store.riskAlerts({ status: 'open', limit: 300 }).then(function (r) {
@@ -61,6 +62,7 @@
       drawStats();
       var q = $('q').value.toLowerCase(), st = $('st').value, pk = $('pk').value;
       var list = Store.members().filter(function (u) {
+        if (!q && HIDDEN_FROM_LIST.indexOf(u.code) > -1) return false;
         if (q && (u.name + u.email + u.code).toLowerCase().indexOf(q) < 0) return false;
         if (pk === 'working' && !Store.isWorking(u.id)) return false;
         if (pk === 'non' && Store.isWorking(u.id)) return false;
