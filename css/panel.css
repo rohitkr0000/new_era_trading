@@ -126,6 +126,7 @@
 .pop-title.action { color: #1d4ed8; }
 .action-card { border: 1px solid var(--line); border-left: 5px solid var(--muted); border-radius: 12px; padding: .75rem .95rem; margin-bottom: .7rem; background: #fff; }
 .action-card.kind-withdrawal { border-left-color: #2563eb; background: #f0f6ff; }
+.action-card.kind-deposit { border-left-color: #16a34a; background: #f0fdf4; }
 .action-card.kind-ticket { border-left-color: #7c3aed; background: #f8f5ff; }
 .action-card h4 { margin: 0 0 .2rem; font-size: .95rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .action-card p { margin: .15rem 0 0; font-size: .9rem; }

@@ -140,10 +140,13 @@ class AdminController extends Controller
         $this->admin($request);
         $withdrawals = DB::table('withdrawals as w')->join('users as u', 'u.id', '=', 'w.user_id')->where('w.status', 'pending')
             ->orderBy('w.id')->get(['w.id', 'w.ref', 'w.amount', 'w.created_at', 'u.name', 'u.code']);
+        $deposits = DB::table('deposits as d')->join('users as u', 'u.id', '=', 'd.user_id')->where('d.status', 'pending')
+            ->orderBy('d.id')->get(['d.id', 'd.txn_id', 'd.amount', 'd.created_at', 'u.name', 'u.code']);
         $tickets = DB::table('tickets as t')->join('users as u', 'u.id', '=', 't.user_id')->where('t.status', 'open')
             ->orderBy('t.id')->get(['t.id', 't.ref', 't.subject', 't.created_at', 'u.name', 'u.code']);
         return response()->json([
             'withdrawals' => $withdrawals->map(fn ($w) => ['id' => $w->id, 'ref' => $w->ref, 'amount' => round((float) $w->amount, 2), 'name' => $w->name, 'code' => $w->code, 'date' => Snapshot::ms($w->created_at)])->values(),
+            'deposits' => $deposits->map(fn ($d) => ['id' => $d->id, 'ref' => substr($d->txn_id, 0, 10) . '…', 'amount' => round((float) $d->amount, 2), 'name' => $d->name, 'code' => $d->code, 'date' => Snapshot::ms($d->created_at)])->values(),
             'tickets' => $tickets->map(fn ($t) => ['id' => $t->id, 'ref' => $t->ref, 'subject' => $t->subject, 'name' => $t->name, 'code' => $t->code, 'date' => Snapshot::ms($t->created_at)])->values(),
         ]);
     }

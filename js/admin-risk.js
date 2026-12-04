@@ -451,19 +451,47 @@
 
   function actionCard(kind, a) {
     var who = '<b>' + esc(a.name || 'Member') + '</b> · ' + esc(a.code || '');
-    return kind === 'withdrawal'
-      ? '<div class="action-card kind-withdrawal"><h4>💸 Withdrawal pending <span class="muted small">' + esc(a.ref) + '</span></h4><p>' + who + ' requested <b>' + money(a.amount) + '</b> · ' + dt(a.date) + '</p></div>'
-      : '<div class="action-card kind-ticket"><h4>🎫 Ticket open <span class="muted small">' + esc(a.ref) + '</span></h4><p>' + who + ' — ' + esc(a.subject) + ' · ' + dt(a.date) + '</p></div>';
+    if (kind === 'withdrawal') return '<div class="action-card kind-withdrawal"><h4>💸 Withdrawal pending <span class="muted small">' + esc(a.ref) + '</span></h4><p>' + who + ' requested <b>' + money(a.amount) + '</b> · ' + dt(a.date) + '</p></div>';
+    if (kind === 'deposit') return '<div class="action-card kind-deposit"><h4>💰 Deposit pending <span class="muted small">' + esc(a.ref) + '</span></h4><p>' + who + ' sent <b>' + money(a.amount) + '</b> · ' + dt(a.date) + '</p></div>';
+    return '<div class="action-card kind-ticket"><h4>🎫 Ticket open <span class="muted small">' + esc(a.ref) + '</span></h4><p>' + who + ' — ' + esc(a.subject) + ' · ' + dt(a.date) + '</p></div>';
   }
 
-  function actionPopup(withdrawals, tickets) {
-    var items = withdrawals.map(function (w) { return actionCard('withdrawal', w); }).concat(tickets.map(function (t) { return actionCard('ticket', t); }));
+  // a loud, attention-grabbing double-beep "ring" — synthesized, no audio file needed, so it never depends on
+  // a network fetch or a missing asset. Browsers only allow this once the admin has clicked anywhere on the
+  // page at least once in this session; if blocked, the popup itself still shows regardless.
+  function playAlertSound() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      var ctx = new Ctx();
+      var now = ctx.currentTime;
+      [0, 0.32, 0.9, 1.22].forEach(function (t, i) {
+        var osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = i % 2 === 0 ? 880 : 1046.5;
+        gain.gain.setValueAtTime(0, now + t);
+        gain.gain.linearRampToValueAtTime(0.9, now + t + 0.02);
+        gain.gain.linearRampToValueAtTime(0, now + t + 0.26);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + t); osc.stop(now + t + 0.27);
+      });
+      setTimeout(function () { ctx.close(); }, 2000);
+    } catch (e) { /* sound is a nice-to-have — never block the popup over it */ }
+  }
+
+  function actionPopup(withdrawals, deposits, tickets) {
+    var items = withdrawals.map(function (w) { return actionCard('withdrawal', w); })
+      .concat(deposits.map(function (d) { return actionCard('deposit', d); }))
+      .concat(tickets.map(function (t) { return actionCard('ticket', t); }));
     var total = items.length, shown = items.slice(0, 8);
     var parts = [];
     if (withdrawals.length) parts.push(withdrawals.length + ' withdrawal(s) waiting');
+    if (deposits.length) parts.push(deposits.length + ' deposit(s) waiting');
     if (tickets.length) parts.push(tickets.length + ' ticket(s) open');
     var links = (withdrawals.length ? '<a class="btn btn-primary" href="payouts.html">Open Payouts (' + withdrawals.length + ')</a>' : '') +
+      (deposits.length ? ' <a class="btn btn-primary" href="deposits.html">Open Deposits (' + deposits.length + ')</a>' : '') +
       (tickets.length ? ' <a class="btn btn-primary" href="tickets.html">Open Tickets (' + tickets.length + ')</a>' : '');
+    playAlertSound();
     modal('<div class="modal-head"><h2 class="pop-title action">⏰ Action needed — ' + total + '</h2><div class="grow"><button class="btn btn-sm btn-ghost" data-close>Remind me in 30 min</button></div></div>' +
       '<div class="modal-body"><p class="small muted">' + parts.join(' and ') + '. This keeps reminding every 30 minutes until each one is closed.</p>' +
       '<div>' + shown.join('') + '</div>' +
@@ -476,15 +504,16 @@
       if (!r.ok) { if (r.status === 401 && actionTimer) { clearInterval(actionTimer); actionTimer = null; } return; }
       var seen = getActionSeen();
       var maxW = r.withdrawals.length ? Math.max.apply(null, r.withdrawals.map(function (w) { return w.id; })) : 0;
+      var maxD = r.deposits.length ? Math.max.apply(null, r.deposits.map(function (d) { return d.id; })) : 0;
       var maxT = r.tickets.length ? Math.max.apply(null, r.tickets.map(function (t) { return t.id; })) : 0;
-      var hasNew = maxW > (seen.w || 0) || maxT > (seen.t || 0);
-      var dueForReminder = (r.withdrawals.length || r.tickets.length) && (Date.now() - getActionLast() >= REMIND_MS);
-      var onPage = ['payouts', 'tickets'].indexOf(document.body.dataset.page) !== -1;
+      var hasNew = maxW > (seen.w || 0) || maxD > (seen.d || 0) || maxT > (seen.t || 0);
+      var dueForReminder = (r.withdrawals.length || r.deposits.length || r.tickets.length) && (Date.now() - getActionLast() >= REMIND_MS);
+      var onPage = ['payouts', 'deposits', 'tickets'].indexOf(document.body.dataset.page) !== -1;
       if ((hasNew || dueForReminder) && openModals === 0 && !onPage) {
-        actionPopup(r.withdrawals, r.tickets);
+        actionPopup(r.withdrawals, r.deposits, r.tickets);
         setActionLast(Date.now());
       }
-      setActionSeen({ w: maxW, t: maxT });
+      setActionSeen({ w: maxW, d: maxD, t: maxT });
     });
   }
 
