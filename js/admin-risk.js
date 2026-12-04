@@ -15,6 +15,19 @@
   var openModals = 0;
   var timer = null, lastCounts = null;
 
+  // Browsers only let a new AudioContext make sound once the page has had a real user gesture (click/key/touch) —
+  // and that permission does NOT carry over to a *fresh* context created later from a timer callback, only to one
+  // already running. So one context is created and resumed on the very first gesture anywhere on the page, and
+  // playAlertSound() below keeps reusing that same instance for as long as this admin session stays open.
+  var alertCtx = null;
+  function unlockAudio() {
+    if (alertCtx) return;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try { alertCtx = new Ctx(); if (alertCtx.state === 'suspended') alertCtx.resume(); } catch (e) { /* ignore */ }
+  }
+  ['click', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, { once: true, passive: true }); });
+
   function sevBadge(s) { return UI.badge(s === 'high' ? 'High' : s === 'medium' ? 'Medium' : 'Low', s === 'high' ? 'red' : s === 'medium' ? 'amber' : 'blue'); }
   function stBadge(s) { return UI.badge(s, s === 'open' ? 'red' : s === 'resolved' ? 'green' : 'gray'); }
   function getSeen() { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch (e) { return 0; } }
@@ -457,25 +470,23 @@
   }
 
   // a loud, attention-grabbing double-beep "ring" — synthesized, no audio file needed, so it never depends on
-  // a network fetch or a missing asset. Browsers only allow this once the admin has clicked anywhere on the
-  // page at least once in this session; if blocked, the popup itself still shows regardless.
+  // a network fetch or a missing asset. Needs at least one click/key/touch on this page first (browser rule,
+  // see unlockAudio above); if that hasn't happened yet, sound is skipped but the popup still shows regardless.
   function playAlertSound() {
     try {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      var ctx = new Ctx();
-      var now = ctx.currentTime;
+      if (!alertCtx) return;
+      if (alertCtx.state === 'suspended') alertCtx.resume();
+      var now = alertCtx.currentTime;
       [0, 0.32, 0.9, 1.22].forEach(function (t, i) {
-        var osc = ctx.createOscillator(), gain = ctx.createGain();
+        var osc = alertCtx.createOscillator(), gain = alertCtx.createGain();
         osc.type = 'sine';
         osc.frequency.value = i % 2 === 0 ? 880 : 1046.5;
         gain.gain.setValueAtTime(0, now + t);
         gain.gain.linearRampToValueAtTime(0.9, now + t + 0.02);
         gain.gain.linearRampToValueAtTime(0, now + t + 0.26);
-        osc.connect(gain).connect(ctx.destination);
+        osc.connect(gain).connect(alertCtx.destination);
         osc.start(now + t); osc.stop(now + t + 0.27);
       });
-      setTimeout(function () { ctx.close(); }, 2000);
     } catch (e) { /* sound is a nice-to-have — never block the popup over it */ }
   }
 
