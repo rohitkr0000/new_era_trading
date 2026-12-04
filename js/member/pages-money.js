@@ -157,7 +157,7 @@
       });
       el.innerHTML = M.card('Wallet transfers', '<div id="thT"></div>', { icon: 'list' });
       M.table(document.getElementById('thT'), {
-        rows: rows, dateKey: 'date', exportName: 'transfers', empty: 'Self transfers and member transfers appear here.',
+        rows: rows, dateKey: 'date', exportName: 'transfers', empty: 'Transfers to and from other members appear here.',
         columns: [
           { key: 'date', label: 'Date', render: function (r) { return M.dt(r.date); }, csv: function (r) { return M.dt(r.date); } },
           { key: 'kind', label: 'Type', render: function (r) { return M.badge(r.kind); } },
