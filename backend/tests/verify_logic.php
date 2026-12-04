@@ -790,6 +790,17 @@ try {
         DB::table('ledger')->insert([['user_id' => $rc, 'type' => 'roi', 'amount' => 1, 'note' => 't', 'order_id' => $tOrder, 'created_at' => '2026-01-05 10:00:00'], ['user_id' => $rc, 'type' => 'roi', 'amount' => 1, 'note' => 't', 'order_id' => $tOrder, 'created_at' => '2026-01-05 11:00:00']]);
         check('ROI credited twice for one package on one day is flagged', in_array('roi-twice', $codes($rc)));
         DB::table('ledger')->where('note', 't')->where('user_id', $rc)->delete();
+
+        $compForTest = $mk('rtwice', null, null);
+        $plan->invest($compForTest->id, 20, 'Compounding');
+        $compOrder = DB::table('orders')->where('user_id', $compForTest->id)->where('option', 'Compounding')->value('id');
+        DB::table('ledger')->insert([
+            ['user_id' => $compForTest->id, 'type' => 'roi', 'amount' => 1, 'note' => 'Compounding interest transferred · test', 'order_id' => $compOrder, 'created_at' => '2026-01-05 10:00:00'],
+            ['user_id' => $compForTest->id, 'type' => 'roi', 'amount' => 1, 'note' => 'Compounding interest transferred · test', 'order_id' => $compOrder, 'created_at' => '2026-01-05 20:00:00'],
+        ]);
+        check('a Compounding package transferred twice in one day is NOT flagged — normal member action, not a double-credit', ! in_array('roi-twice', $codes($compForTest->id)));
+        DB::table('ledger')->where('order_id', $compOrder)->where('note', 'Compounding interest transferred · test')->delete();
+
         DB::table('orders')->where('id', $tOrder)->update(['days' => 25, 'paid_days' => 30]);
         check('more ROI days paid than the plan allows is flagged', in_array('roi-days', $codes($rc)));
         DB::table('orders')->where('id', $tOrder)->update(['paid_days' => 0]);

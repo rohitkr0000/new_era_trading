@@ -141,12 +141,20 @@ class RiskService
         return $out;
     }
 
-    /** DATA ERROR: the same package credited ROI more than once on the same day. */
+    /**
+     * DATA ERROR: the same package's automatic daily ROI credited more than once on the same day. Compounding
+     * packages are excluded on purpose — their "roi" ledger rows only ever come from the member clicking
+     * "Transfer" (or an early/matured withdrawal), never from an automatic daily credit, so it is completely
+     * normal for a member to transfer more than once on the same calendar day (e.g. yesterday's accrued
+     * interest this morning, today's tonight) — that is not a double-credit of the same trading day.
+     */
     private function roiTwice(?int $only): array
     {
         $out = [];
-        $rows = DB::table('ledger')->where('type', 'roi')->whereNotNull('order_id')->when($only, fn ($q) => $q->where('user_id', $only))
-            ->groupBy('user_id', 'order_id', DB::raw('DATE(created_at)'))->havingRaw('COUNT(*) > 1')->selectRaw('user_id, order_id, DATE(created_at) AS d, COUNT(*) AS n')->limit(200)->get();
+        $rows = DB::table('ledger as l')->join('orders as o', 'o.id', '=', 'l.order_id')
+            ->where('l.type', 'roi')->where('o.option', '!=', 'Compounding')->when($only, fn ($q) => $q->where('l.user_id', $only))
+            ->groupBy('l.user_id', 'l.order_id', DB::raw('DATE(l.created_at)'))->havingRaw('COUNT(*) > 1')
+            ->selectRaw('l.user_id AS user_id, l.order_id AS order_id, DATE(l.created_at) AS d, COUNT(*) AS n')->limit(200)->get();
         foreach ($rows as $r) {
             $out[] = self::f($r->user_id, 'roi-twice', 'high', 'ROI credited twice on one day', "Package #{$r->order_id} got {$r->n} ROI credits on {$r->d}.", "roi2:{$r->order_id}:{$r->d}");
         }
