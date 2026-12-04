@@ -520,7 +520,10 @@
       var hasNew = maxW > (seen.w || 0) || maxD > (seen.d || 0) || maxT > (seen.t || 0);
       var dueForReminder = (r.withdrawals.length || r.deposits.length || r.tickets.length) && (Date.now() - getActionLast() >= REMIND_MS);
       var onPage = ['payouts', 'deposits', 'tickets'].indexOf(document.body.dataset.page) !== -1;
-      if ((hasNew || dueForReminder) && openModals === 0 && !onPage) {
+      if (hasNew && onPage) {
+        // already looking at the relevant list (row shows up there on its own) — ring, but don't cover the page with a popup
+        playAlertSound();
+      } else if ((hasNew || dueForReminder) && openModals === 0 && !onPage) {
         actionPopup(r.withdrawals, r.deposits, r.tickets);
         setActionLast(Date.now());
       }
