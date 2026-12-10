@@ -38,7 +38,7 @@
     var revenue = mem.reduce(function (s, u) { return s + (u.invested || 0); }, 0);
     var paid = db.tx.filter(function (t) { return t.amount > 0 && Store.INCOME_TYPES.indexOf(t.type) > -1; })
       .reduce(function (s, t) { return s + t.amount; }, 0);
-    var pend = db.withdrawals.filter(function (w) { return w.status === 'pending'; });
+    var pend = db.withdrawals.filter(function (w) { return w.status === 'pending' && !UI.isHidden(Store.byId(w.userId)); });
 
     var tiles = [
       ['👥', mem.length, 'Total members'], ['✅', mem.filter(Store.isActive).length, 'Active members'],
@@ -55,7 +55,7 @@
       'No pending requests 🎉');
 
     document.getElementById('latest').innerHTML = UI.table(['Member', 'Sponsor', 'Invested', 'Status', 'Joined'],
-      mem.slice().sort(function (a, b) { return b.joined - a.joined; }).slice(0, 6).map(function (u) {
+      mem.filter(function (u) { return !UI.isHidden(u); }).sort(function (a, b) { return b.joined - a.joined; }).slice(0, 6).map(function (u) {
         var sp = u.sponsorId ? Store.byId(u.sponsorId) : null;
         return [UI.esc(u.name) + '<br><small class="muted">' + UI.esc(u.code) + '</small>', sp ? UI.esc(sp.name) : '—', UI.pkgBadge(u), UI.statusBadge(u), UI.date(u.joined)];
       }));

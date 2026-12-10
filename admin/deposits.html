@@ -56,6 +56,7 @@
       var from = document.getElementById('from').value ? new Date(document.getElementById('from').value + 'T00:00:00').getTime() : null;
       var to = document.getElementById('to').value ? new Date(document.getElementById('to').value + 'T23:59:59').getTime() : null;
       return Store.db.deposits.filter(function (d) {
+        if (UI.isHidden(Store.byId(d.userId))) return false;
         if (f && d.status !== f) return false;
         if (from && d.date < from) return false;
         if (to && d.date > to) return false;

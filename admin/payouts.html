@@ -55,6 +55,7 @@
       var from = document.getElementById('from').value ? new Date(document.getElementById('from').value + 'T00:00:00').getTime() : null;
       var to = document.getElementById('to').value ? new Date(document.getElementById('to').value + 'T23:59:59').getTime() : null;
       return Store.db.withdrawals.filter(function (w) {
+        if (UI.isHidden(Store.byId(w.userId))) return false;
         if (f && w.status !== f) return false;
         if (from && w.date < from) return false;
         if (to && w.date > to) return false;
