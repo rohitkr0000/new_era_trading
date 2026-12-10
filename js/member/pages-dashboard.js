@@ -120,7 +120,6 @@
         M.card('Latest announcements', ann.length ? '<ul class="m-feed">' + ann.slice(0, 4).map(function (a) {
             return '<li><span class="mi">' + M.icon('megaphone') + '</span><div><p>' + M.esc(a.text) + '</p><small>' + M.dt(a.date) + '</small></div></li>';
           }).join('') + '</ul>' : M.empty('No announcements'), { cls: 'b-6', icon: 'megaphone' }) +
-        M.card('News & achievers', '<div class="m-tabs" id="dTabs"><button class="on" data-t="new">New joiners</button><button data-t="top">Top builders</button><button data-t="upg">Recent activations</button></div><ul class="m-people" id="dPeople"></ul>', { cls: 'b-6', icon: 'trophy' }) +
 
         // ---- recent transactions
         M.card('Recent transactions', '<div id="dRecent"></div>', { cls: 'b-12', icon: 'list', actions: '<a class="mbtn line sm" href="#/income/statement">View all</a>' }) +
@@ -180,23 +179,6 @@
       document.getElementById('dLegend').innerHTML = parts.filter(function (x) { return x.value > 0; }).map(function (x) {
         return '<li><i style="background:' + x.color + '"></i><span>' + M.esc(x.label) + '</span><b>' + (t.total ? Math.round(x.value / t.total * 100) : 0) + '%</b></li>';
       }).join('') || '<li class="m-muted">No income yet</li>';
-
-      var people = {
-        new: Store.latestMembers(5).map(function (u) { return [u, 'Joined ' + M.date(u.joined), u.invested > 0 ? 'Active' : 'New']; }),
-        top: Store.topBuilders(5).map(function (x, i) { return [x.user, x.team + ' in team · ' + x.directs + ' directs', '#' + (i + 1)]; }),
-        upg: Store.recentUpgrades(5).map(function (o) { var u = o.user || Store.byId(o.userId) || { name: 'Member' }; return [u, o.kind + ' package · ' + M.date(o.date), o.kind]; })
-      };
-      function drawPeople(k) {
-        document.getElementById('dPeople').innerHTML = people[k].map(function (r) {
-          return '<li><span class="m-av">' + M.esc(UI.initials(r[0].name)) + '</span><div><b>' + M.esc(r[0].name) + '</b><small>' + M.esc(r[1]) + '</small></div>' + M.badge(r[2], 'info') + '</li>';
-        }).join('');
-      }
-      document.getElementById('dTabs').onclick = function (e) {
-        var b = e.target.closest('button'); if (!b) return;
-        this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
-        drawPeople(b.dataset.t);
-      };
-      drawPeople('new');
 
       M.table(document.getElementById('dRecent'), {
         rows: Store.statementOf(me.id).slice(0, 8), search: false, per: 10,
