@@ -514,8 +514,6 @@
   function actionPoll() {
     return Store.pendingActions().then(function (r) {
       if (!r.ok) { if (r.status === 401 && actionTimer) { clearInterval(actionTimer); actionTimer = null; } return; }
-      var notHidden = function (x) { return !UI.isHidden(x); };
-      r = { withdrawals: r.withdrawals.filter(notHidden), deposits: r.deposits.filter(notHidden), tickets: r.tickets.filter(notHidden) };
       var seen = getActionSeen();
       var maxW = r.withdrawals.length ? Math.max.apply(null, r.withdrawals.map(function (w) { return w.id; })) : 0;
       var maxD = r.deposits.length ? Math.max.apply(null, r.deposits.map(function (d) { return d.id; })) : 0;

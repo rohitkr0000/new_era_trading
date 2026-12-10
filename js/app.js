@@ -4,15 +4,7 @@
 (function (global) {
   'use strict';
 
-  // founder/company accounts kept out of casual browsing on every admin list (members, deposits, payouts, dashboard widgets) —
-  // searching a member's exact code/email on the Members page still opens their full profile (deposits/withdrawals/activity included)
-  var HIDDEN_ACCOUNTS = { codes: ['111114'], emails: ['gopal7249@gmail.com'] };
-
   var UI = {
-    isHidden: function (u) {
-      if (!u) return false;
-      return HIDDEN_ACCOUNTS.codes.indexOf(u.code) > -1 || (u.email && HIDDEN_ACCOUNTS.emails.indexOf(String(u.email).toLowerCase()) > -1);
-    },
     esc: function (s) {
       return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
