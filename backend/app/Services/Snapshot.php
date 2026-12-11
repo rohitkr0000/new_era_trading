@@ -297,7 +297,7 @@ class Snapshot
             'lots' => $lots->map(fn ($l) => ['id' => $l->id, 'orderId' => $l->order_id, 'amount' => self::num($l->amount), 'principal' => (bool) $l->is_principal, 'daysLeft' => (int) $l->days_left, 'since' => $l->created_on])->values()->all(),
             'schedule' => $sched->map(fn ($r) => ['day' => $r->day, 'opening' => self::num($r->opening), 'interest' => self::num($r->interest), 'expiring' => self::num($r->expiring), 'closing' => self::num($r->closing)])->values()->all(),
             'packages' => $orders->map(fn ($o) => ['orderId' => $o->id, 'ref' => $o->ref, 'amount' => self::num($o->amount), 'status' => $o->status,
-                'paidDays' => (int) $o->paid_days, 'days' => (int) $o->days, 'date' => self::ms($o->created_at), 'pendingInterest' => self::num($o->pending_interest), 'everCompounded' => (bool) $o->ever_compounded,
+                'paidDays' => (int) $o->paid_days, 'days' => (int) $o->days, 'date' => self::ms($o->created_at), 'pendingInterest' => self::num($o->pending_interest),
                 'value' => $o->status === 'matured' ? self::num($o->matured_balance) : self::num(($liveByOrder[(string) $o->id] ?? collect())->sum('amount'))])->values()->all(),
         ];
     }

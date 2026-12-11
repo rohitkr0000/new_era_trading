@@ -22,12 +22,8 @@ use Illuminate\Support\Facades\DB;
  * On day 25 the order's principal finishes its cycle. Instead of letting its value expire (vanish), the whole
  * order FREEZES ("matured"): its current total (the principal lot, plus any pending_interest never decided on)
  * is parked in orders.matured_balance and it earns nothing further, until the member either withdraws it
- * (withdrawOrder) or starts a brand-new 25-day cycle on it (recompound) — see those two methods below. A member
- * can also withdraw a still-running order early, at the value it has reached so far (its principal lot plus
- * whatever pending_interest had accumulated), forfeiting the rest of that cycle's growth — but only as long as
- * no interest has ever been folded into it via decideInterest('compound'); once that has happened even once
- * (orders.ever_compounded), the order is locked until it matures, so a member can't grow the base past the
- * purchase amount and then cash out early for the difference while forfeiting only the original principal.
+ * (withdrawOrder) or starts a brand-new 25-day cycle on it (recompound) — see those two methods below. A
+ * still-running order cannot be withdrawn early at all; see withdrawOrder() for why.
  * Saturday and Sunday are not trading days: no interest, and the lot does not age.
  * The purchase day itself is trading day 1 (if it's a trading day) — released at the admin's configured
  * roiCreditHour, the same moment as every other day, not the day after. Every order tracks this on its own
@@ -178,10 +174,7 @@ class CompoundService
                 $lot = DB::table('compound_lots')->where('order_id', $orderId)->where('is_principal', 1)->where('days_left', '>', 0)->lockForUpdate()->first();
                 if (! $lot) throw new PlanException('This package has no active principal lot to compound into.');
                 DB::table('compound_lots')->where('id', $lot->id)->update(['amount' => Money::add($lot->amount, $amount)]);
-                // once any interest has been folded in, this cycle's growth is locked in until it matures (see withdrawOrder) —
-                // otherwise a member could grow the base past the original purchase amount, then cash out early for the
-                // difference while forfeiting only the (comparatively small) original principal
-                DB::table('orders')->where('id', $orderId)->update(['pending_interest' => '0.00', 'ever_compounded' => true]);
+                DB::table('orders')->where('id', $orderId)->update(['pending_interest' => '0.00']);
                 $credited = '0.00';
             }
 
@@ -191,10 +184,12 @@ class CompoundService
     }
 
     /**
-     * Member-initiated: cash out one compounding order's growth — early (while it is still running, at whatever
-     * it has grown to so far) or its frozen total (once matured). Either way the order closes. The original
-     * principal is NEVER paid out to the member (it is forfeited); only the growth above it is "roi" income
-     * (capped). Withdrawing before any growth has accrued is refused — it would forfeit the principal for $0.
+     * Member-initiated: cash out one compounding order's frozen total, once it has matured (its full cycle is
+     * done). Early withdrawal — while still "running" — is not available at all, for any order: a member
+     * repeatedly choosing "keep compounding" could otherwise grow the base well past the original purchase
+     * amount, then cash out for that growth while forfeiting only the (comparatively small) original principal.
+     * The original principal is NEVER paid out to the member (it is forfeited); only the growth above it is
+     * "roi" income (capped).
      */
     public function withdrawOrder(int $userId, int $orderId): array
     {
@@ -202,15 +197,9 @@ class CompoundService
             $o = DB::table('orders')->where('id', $orderId)->where('user_id', $userId)->lockForUpdate()->first();
             if (! $o || $o->option !== 'Compounding') throw new PlanException('Compounding package not found.');
             if ($o->status === 'closed') throw new PlanException('This package has already been withdrawn.');
-            if ($o->status === 'running' && $o->ever_compounded) throw new PlanException('Interest has been folded into this package at least once, so it can only be withdrawn once its ' . $o->days . '-day cycle fully matures — early withdrawal is no longer available for it.');
+            if ($o->status !== 'matured') throw new PlanException('This package can only be withdrawn once its ' . $o->days . '-day cycle fully matures — early withdrawal is not available.');
 
-            if ($o->status === 'matured') {
-                $value = $o->matured_balance;   // pending_interest was already swept into matured_balance at maturity time
-            } else {
-                $value = Money::add(DB::table('compound_lots')->where('order_id', $orderId)->where('days_left', '>', 0)->sum('amount') ?: '0', $o->pending_interest);
-                DB::table('compound_lots')->where('order_id', $orderId)->where('days_left', '>', 0)->update(['days_left' => 0]);
-            }
-
+            $value = $o->matured_balance;   // pending_interest was already swept into matured_balance at maturity time
             $growth = Money::cmp($value, $o->amount) > 0 ? Money::sub($value, $o->amount) : '0.00';
             if (! Money::pos($growth)) throw new PlanException('Nothing to withdraw yet — only the growth above your original ' . Money::r($o->amount) . ' investment can be withdrawn; the principal itself is not paid out.');
 
@@ -242,7 +231,7 @@ class CompoundService
             $today = $this->today();
             DB::table('compound_lots')->insert(['user_id' => $userId, 'order_id' => $orderId, 'amount' => $value, 'is_principal' => true, 'created_on' => $today, 'days_left' => $cycle]);
             // a fresh cycle is its own "purchase day" too — same one-day-early start as openLot()
-            DB::table('orders')->where('id', $orderId)->update(['status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'ever_compounded' => false, 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0, 'compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
+            DB::table('orders')->where('id', $orderId)->update(['status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0, 'compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
 
             Snapshot::forget($userId);
             return ['orderId' => $orderId, 'principal' => $value, 'through' => $today];

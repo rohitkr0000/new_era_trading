@@ -450,7 +450,6 @@ try {
     $comp->decideInterest($CA->id, $orderA->id, 'compound');
     eq('"compound" folds the pending interest into the principal lot', Money::r(DB::table('compound_lots')->where('order_id', $orderA->id)->where('days_left', '>', 0)->value('amount')), '105.00');
     eq('…and the pending bucket resets to 0', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '0.00');
-    eq('…and the order is flagged as having folded interest at least once (locks out early withdrawal)', (bool) DB::table('orders')->where('id', $orderA->id)->value('ever_compounded'), true);
     throws('nothing left to decide on right after folding', fn () => $comp->decideInterest($CA->id, $orderA->id, 'compound'), 'No interest has accumulated');
 
     $runDays('2026-11-17', '2026-11-17');                        // day 2 — interest now compounds on the bigger $105 base
@@ -496,7 +495,6 @@ try {
     check('re-compound starts a new cycle from the matured total', abs($rc['principal'] - (float) $orderA->matured_balance) < 0.01, json_encode($rc));
     eq('the order runs again', DB::table('orders')->where('id', $orderA->id)->value('status'), 'running');
     eq('…with its pending interest reset', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '0.00');
-    eq('…and the compound-fold lock resets for the new cycle', (bool) DB::table('orders')->where('id', $orderA->id)->value('ever_compounded'), false);
     throws('a running order cannot be re-compounded again', fn () => $comp->recompound($CA->id, $orderA->id), 'not ready to re-compound');
 
     // member B: matured too, having never acted at all — interest just piles up flat (5% of the original $100, every trading day)
@@ -550,38 +548,24 @@ try {
     eq('the order is closed after withdrawal', DB::table('orders')->where('id', $orderC->id)->value('status'), 'closed');
     throws('withdrawing an already-closed package is refused', fn () => $comp->withdrawOrder($CC->id, $orderC->id), 'already been withdrawn');
 
-    section('Compounding — early withdrawal (member cashes out before maturity)');
+    section('Compounding — there is no early withdrawal at all: a running order can only be withdrawn once it matures');
     $earlyMon = Carbon::parse($MON)->addWeeks(40);
     at($earlyMon->format('Y-m-d') . ' 06:30:00');
     $CE = $mk('cmpe', null, null);
     $plan->invest($CE->id, 100, 'Compounding');
     $orderE0 = DB::table('orders')->where('user_id', $CE->id)->where('option', 'Compounding')->first();
-    throws('withdrawing before any growth has accrued is refused (it would forfeit the $100 principal for $0)', fn () => $comp->withdrawOrder($CE->id, $orderE0->id), 'the principal itself is not paid out');
-    $comp->accrue();                                            // same day, right away — day 1 is the purchase day itself: $100 -> $105
+    throws('withdrawing a brand-new running order is refused', fn () => $comp->withdrawOrder($CE->id, $orderE0->id), 'only be withdrawn once its');
+    $comp->accrue();                                            // same day, right away — day 1 is the purchase day itself: $100 -> pending $5
     $orderE = DB::table('orders')->where('user_id', $CE->id)->where('option', 'Compounding')->first();
     check('still running after day 1', $orderE->status === 'running', $orderE->status);
-    $wdE = $comp->withdrawOrder($CE->id, $orderE->id);
-    check('early withdrawal reports the value reached so far (~$105), forfeiting the rest of the cycle', abs($wdE['value'] - 105.0) < 0.01, json_encode($wdE));
-    eq('only the $5 growth is credited as roi — the $100 principal is not paid out', $wdE['growthCredited'], '5.00');
-    eq('wallet = $5.00 only', Money::r(User::find($CE->id)->fresh()->wallet), '5.00');
-    eq('the order closes immediately', DB::table('orders')->where('id', $orderE->id)->value('status'), 'closed');
+    throws('still refused even after growth has accrued — early withdrawal does not exist, regardless of growth', fn () => $comp->withdrawOrder($CE->id, $orderE->id), 'only be withdrawn once its');
+    eq('the refused withdrawal did not close or touch the order', DB::table('orders')->where('id', $orderE->id)->value('status'), 'running');
     throws('a package cannot be re-compounded unless it has matured', fn () => $comp->recompound($CE->id, $orderE->id), 'not ready to re-compound');
-
-    section('Compounding — once interest has been folded into a package, early withdrawal is locked until it matures');
-    $foldMon = Carbon::parse($MON)->addWeeks(41);
-    at($foldMon->format('Y-m-d') . ' 06:30:00');
-    $CLK = $mk('cmplock', null, null);
-    $plan->invest($CLK->id, 100, 'Compounding');
-    $orderLK = DB::table('orders')->where('user_id', $CLK->id)->where('option', 'Compounding')->first();
-    $comp->accrue();                                            // day 1: $100 -> pending $5
-    $comp->decideInterest($CLK->id, $orderLK->id, 'compound');  // fold once: base grows to $105, ever_compounded flips to true
-    throws('early withdrawal is refused once any interest has ever been folded in', fn () => $comp->withdrawOrder($CLK->id, $orderLK->id), 'only be withdrawn once its');
-    eq('the refused withdrawal did not close the order', DB::table('orders')->where('id', $orderLK->id)->value('status'), 'running');
-    $runDays($foldMon->copy()->addDay()->toDateString(), $foldMon->copy()->addDays(40)->toDateString());   // run the rest of the way to maturity
-    $orderLK = DB::table('orders')->where('id', $orderLK->id)->first();
-    eq('it matures normally despite the earlier fold', $orderLK->status, 'matured');
-    $wdLK = $comp->withdrawOrder($CLK->id, $orderLK->id);
-    check('withdrawal works fine once matured (the lock only applies while still running)', $wdLK['growthCredited'] > 0, json_encode($wdLK));
+    $runDays($earlyMon->copy()->addDay()->toDateString(), $earlyMon->copy()->addDays(40)->toDateString());   // run the rest of the way to maturity
+    $orderE = DB::table('orders')->where('id', $orderE->id)->first();
+    eq('it matures normally', $orderE->status, 'matured');
+    $wdE = $comp->withdrawOrder($CE->id, $orderE->id);
+    check('withdrawal works fine once matured', $wdE['growthCredited'] > 0, json_encode($wdE));
 
     section('A second compounding package starts same-day too, even while an older one\'s clock is already ahead');
     at($earlyMon->format('Y-m-d') . ' 06:30:00');
