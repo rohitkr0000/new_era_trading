@@ -24,7 +24,10 @@ use Illuminate\Support\Facades\DB;
  * is parked in orders.matured_balance and it earns nothing further, until the member either withdraws it
  * (withdrawOrder) or starts a brand-new 25-day cycle on it (recompound) — see those two methods below. A member
  * can also withdraw a still-running order early, at the value it has reached so far (its principal lot plus
- * whatever pending_interest had accumulated), forfeiting the rest of that cycle's growth.
+ * whatever pending_interest had accumulated), forfeiting the rest of that cycle's growth — but only as long as
+ * no interest has ever been folded into it via decideInterest('compound'); once that has happened even once
+ * (orders.ever_compounded), the order is locked until it matures, so a member can't grow the base past the
+ * purchase amount and then cash out early for the difference while forfeiting only the original principal.
  * Saturday and Sunday are not trading days: no interest, and the lot does not age.
  * The purchase day itself is trading day 1 (if it's a trading day) — released at the admin's configured
  * roiCreditHour, the same moment as every other day, not the day after. Every order tracks this on its own
@@ -175,7 +178,10 @@ class CompoundService
                 $lot = DB::table('compound_lots')->where('order_id', $orderId)->where('is_principal', 1)->where('days_left', '>', 0)->lockForUpdate()->first();
                 if (! $lot) throw new PlanException('This package has no active principal lot to compound into.');
                 DB::table('compound_lots')->where('id', $lot->id)->update(['amount' => Money::add($lot->amount, $amount)]);
-                DB::table('orders')->where('id', $orderId)->update(['pending_interest' => '0.00']);
+                // once any interest has been folded in, this cycle's growth is locked in until it matures (see withdrawOrder) —
+                // otherwise a member could grow the base past the original purchase amount, then cash out early for the
+                // difference while forfeiting only the (comparatively small) original principal
+                DB::table('orders')->where('id', $orderId)->update(['pending_interest' => '0.00', 'ever_compounded' => true]);
                 $credited = '0.00';
             }
 
@@ -196,6 +202,7 @@ class CompoundService
             $o = DB::table('orders')->where('id', $orderId)->where('user_id', $userId)->lockForUpdate()->first();
             if (! $o || $o->option !== 'Compounding') throw new PlanException('Compounding package not found.');
             if ($o->status === 'closed') throw new PlanException('This package has already been withdrawn.');
+            if ($o->status === 'running' && $o->ever_compounded) throw new PlanException('Interest has been folded into this package at least once, so it can only be withdrawn once its ' . $o->days . '-day cycle fully matures — early withdrawal is no longer available for it.');
 
             if ($o->status === 'matured') {
                 $value = $o->matured_balance;   // pending_interest was already swept into matured_balance at maturity time
@@ -235,7 +242,7 @@ class CompoundService
             $today = $this->today();
             DB::table('compound_lots')->insert(['user_id' => $userId, 'order_id' => $orderId, 'amount' => $value, 'is_principal' => true, 'created_on' => $today, 'days_left' => $cycle]);
             // a fresh cycle is its own "purchase day" too — same one-day-early start as openLot()
-            DB::table('orders')->where('id', $orderId)->update(['status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0, 'compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
+            DB::table('orders')->where('id', $orderId)->update(['status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'ever_compounded' => false, 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0, 'compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
 
             Snapshot::forget($userId);
             return ['orderId' => $orderId, 'principal' => $value, 'through' => $today];

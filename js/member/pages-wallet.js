@@ -156,17 +156,19 @@
           '<div class="m-alert" hidden id="cmErr"></div>' +
           '<p class="m-muted" style="font-size:.82rem;margin-bottom:0">Each day\'s interest sits aside, undecided, for every package below — pick anytime whether to <b>transfer</b> it to your income wallet or <b>keep compounding</b> it into that package\'s own balance. ' +
             'Each package earns ' + cycle + ' trading days, then it matures — at that point you choose to withdraw it or start a new ' + cycle +
-            '-day cycle on it. You can also withdraw a package early, at whatever it has grown to so far (further growth for that cycle is then forfeited). No interest on Saturday and Sunday.</p>', { icon: 'trend' }) +
+            '-day cycle on it. As long as you have always chosen transfer (never kept compounding) on a package, you can also withdraw it early, at whatever it has grown to so far (further growth for that cycle is then forfeited). ' +
+            'Once you keep compounding on a package even once, it is locked in and can only be withdrawn after it matures. No interest on Saturday and Sunday.</p>', { icon: 'trend' }) +
         M.card('Your compounding packages', packages.length ? '<ul class="m-kv" id="cmPkgs">' + packages.map(function (p) {
           var st = STAT[p.status] || ['—', 'muted'];
           var actions = '';
-          if (p.status === 'running' && (p.value > p.amount || p.pendingInterest > 0)) actions = '<button class="mbtn line sm" data-wd="' + p.orderId + '">' + M.icon('coins') + 'Withdraw now</button>';
+          if (p.status === 'running' && !p.everCompounded && (p.value > p.amount || p.pendingInterest > 0)) actions = '<button class="mbtn line sm" data-wd="' + p.orderId + '">' + M.icon('coins') + 'Withdraw now</button>';
           else if (p.status === 'matured') actions = (p.value > p.amount ? '<button class="mbtn gold sm" data-wd="' + p.orderId + '">' + M.icon('coins') + 'Withdraw</button>' : '') +
             '<button class="mbtn line sm" data-rc="' + p.orderId + '">' + M.icon('trend') + 'Re-compound</button>';
           var interestRow = p.status === 'running' ? '<div class="m-pkg-interest">' +
             '<span class="m-muted" style="font-size:.82rem">Interest earned, not yet decided <b class="pos">+' + M.money(p.pendingInterest) + '</b></span>' +
             (p.pendingInterest > 0 ? '<div class="m-pkg-actions"><button class="mbtn gold sm" data-xfer="' + p.orderId + '">' + M.icon('coins') + 'Transfer to income wallet</button>' +
-              '<button class="mbtn line sm" data-fold="' + p.orderId + '">' + M.icon('trend') + 'Keep compounding</button></div>' : '') + '</div>' : '';
+              '<button class="mbtn line sm" data-fold="' + p.orderId + '">' + M.icon('trend') + 'Keep compounding</button></div>' : '') +
+            (p.everCompounded ? '<p class="m-muted" style="font-size:.78rem;margin-top:.3rem">Locked in — interest was folded into this package, so it can only be withdrawn once it matures at ' + p.days + ' days.</p>' : '') + '</div>' : '';
           return '<li style="flex-wrap:wrap"><span><code>' + M.esc(p.ref) + '</code> <small class="m-muted">bought ' + M.date(p.date) + ' · ' + p.paidDays + '/' + p.days + ' days · ' + M.badge(st[0], st[1]) + '</small></span>' +
             '<b>' + M.money(p.value) + '</b>' + (actions ? '<div class="m-pkg-actions">' + actions + '</div>' : '') + interestRow + '</li>';
         }).join('') + '</ul>' : '<p class="m-muted">Buy a compounding package to see it listed here.</p>', { icon: 'package' }) +
