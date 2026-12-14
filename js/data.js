@@ -201,14 +201,19 @@
     }).reverse();
   }
   function totalsByType(userId) {
-    var t = { total: 0, withdrawn: 0 };
+    var t = { total: 0, withdrawn: 0, transferred: 0 };
     INCOME_TYPES.forEach(function (k) { t[k] = 0; });
     db.tx.forEach(function (x) {
       if (x.userId !== userId) return;
       if (INCOME_TYPES.indexOf(x.type) > -1) { t[x.type] += x.amount; t.total += x.amount; }
       if (x.type === 'withdrawal') t.withdrawn += -x.amount;
+      if (x.type === 'transfer') t.transferred += -x.amount;
     });
     Object.keys(t).forEach(function (k) { t[k] = round2(t[k]); });
+    // net = what's actually still accounted for: in the wallet, or paid out via withdrawal/transfer —
+    // unlike `total` (gross credits), this isn't inflated by a credit an admin later reversed.
+    var u = byId(userId);
+    t.net = round2((u ? u.wallet : 0) + t.withdrawn + t.transferred);
     return t;
   }
   function seriesByDay(list, pick, days) {

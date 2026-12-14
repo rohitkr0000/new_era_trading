@@ -53,7 +53,7 @@
 
         // ---- wallets
         '<section class="m-wallets b-4">' +
-          wallet('Income wallet', me.wallet, 'Total income ' + M.money(t.total), 'coins', '#/withdraw/request', 'Withdraw', 'w-gold') +
+          wallet('Income wallet', me.wallet, 'Total income ' + M.money(t.net), 'coins', '#/withdraw/request', 'Withdraw', 'w-gold') +
           wallet('Purchase wallet', me.purchaseWallet || 0, 'Total credited ' + M.money(credited), 'wallet', '#/deposit/new', 'Deposit', 'w-navy') +
           wallet('Invested', Store.investedTotal(me.id), 'Compounding ' + M.money(compounding), 'package', '#/wallet/purchase', 'Buy package', 'w-light') +
           (runningPkgs.length ? '<div class="m-wallet w-gold" style="flex-wrap:wrap">' +
@@ -88,7 +88,7 @@
         // ---- income tiles
         '<section class="m-kpis b-12">' +
           Store.INCOME_TYPES.map(function (k) { return M.stat({ icon: ICONS[k], label: IL[k], value: M.money(t[k]), href: '#/income/' + k, tone: k }); }).join('') +
-          M.stat({ icon: 'coins', label: 'Total income', value: M.money(t.total), href: '#/income/statement', tone: 'binary' }) +
+          M.stat({ icon: 'coins', label: 'Total income', value: M.money(t.net), href: '#/income/statement', tone: 'binary' }) +
           M.stat({ icon: 'bank', label: 'Total withdrawal', value: M.money(t.withdrawn), href: '#/withdraw/history', tone: 'navy' }) +
           M.stat({ icon: 'users', label: 'Total direct team', value: Store.directs(me.id).length, sub: Store.directs(me.id).filter(Store.isActive).length + ' active', href: '#/network/team', tone: 'sky' }) +
           M.stat({ icon: 'percent', label: 'Daily ROI (trading days)', value: M.money(me.invested * S.roiPct / 100), sub: S.roiPct + '% of ' + M.money(me.invested), href: '#/income/roi', tone: 'roi' }) +
@@ -175,7 +175,7 @@
       });
       M.area(document.getElementById('dArea'), Store.earningsByDay(me.id, 14), { prefix: S.currency, label: 'Earnings last 14 days' });
       var parts = Store.INCOME_TYPES.map(function (k) { return { label: IL[k], value: t[k], color: COLORS[k] }; });
-      M.donut(document.getElementById('dDonut'), parts, { label: 'Total', value: M.money(t.total) });
+      M.donut(document.getElementById('dDonut'), parts, { label: 'Credited', value: M.money(t.total) });
       document.getElementById('dLegend').innerHTML = parts.filter(function (x) { return x.value > 0; }).map(function (x) {
         return '<li><i style="background:' + x.color + '"></i><span>' + M.esc(x.label) + '</span><b>' + (t.total ? Math.round(x.value / t.total * 100) : 0) + '%</b></li>';
       }).join('') || '<li class="m-muted">No income yet</li>';
