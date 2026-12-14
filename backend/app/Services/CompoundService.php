@@ -178,6 +178,19 @@ class CompoundService
                 $credited = '0.00';
             }
 
+            // the daily schedule shown to the member otherwise keeps showing these days as still "pending"
+            // forever, with closing == opening even once "compound" has in fact grown the base — resolve the
+            // day(s) this decision covers: label them with what actually happened, and for "compound", reflect
+            // the fold on the most recent of them (the moment the base actually grew).
+            $pending = DB::table('compound_ledger')->where('order_id', $orderId)->where('mode', 'pending')->orderBy('day')->get();
+            if ($pending->isNotEmpty()) {
+                DB::table('compound_ledger')->where('order_id', $orderId)->where('mode', 'pending')->update(['mode' => $action]);
+                if ($action === 'compound') {
+                    $last = $pending->last();
+                    DB::table('compound_ledger')->where('id', $last->id)->update(['closing' => Money::add($last->opening, $amount)]);
+                }
+            }
+
             Snapshot::forget($userId);
             return ['orderId' => $orderId, 'action' => $action, 'amount' => $amount, 'credited' => $credited];
         });
