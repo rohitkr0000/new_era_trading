@@ -229,15 +229,6 @@ section { position: relative; padding: 6.5rem 0; overflow: hidden; }
 .ft { padding: 1.8rem; }
 .ft .ic { font-size: 2rem; margin-bottom: .8rem; display: inline-block; transition: transform .5s var(--e); }
 .gcard:hover .ic { transform: scale(1.25) rotate(-8deg); }
-/* ---------- counters ---------- */
-.counters { padding: 5.5rem 0; background: linear-gradient(120deg, #06163f, #0a2a6e 55%, #3d2c05); }
-.counters::before { content: ""; position: absolute; inset: 0; background: radial-gradient(500px 250px at 20% 0, rgba(255, 201, 51, .35), transparent), radial-gradient(500px 250px at 85% 100%, rgba(34, 211, 238, .25), transparent); }
-.cgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; text-align: center; position: relative; z-index: 2; }
-.cgrid b { display: block; font-size: clamp(2.8rem, 6vw, 4.6rem); font-weight: 800; line-height: 1; color: #fff; text-shadow: 0 0 30px rgba(255, 201, 51, .6); }
-.cgrid span { color: #d9d6f7; font-size: .95rem; }
-.cgrid > div { position: relative; }
-.cgrid > div:not(:last-child)::after { content: ""; position: absolute; right: -1rem; top: 12%; height: 76%; width: 1px; background: linear-gradient(transparent, rgba(255, 255, 255, .25), transparent); }
-
 /* ---------- testimonials ---------- */
 .sample { font-size: .75rem; color: var(--mut); margin-top: 1rem; position: relative; z-index: 2; }
 
@@ -286,7 +277,6 @@ section { position: relative; padding: 6.5rem 0; overflow: hidden; }
   .hero-grid, .about-grid, .why-grid, .faq-grid { grid-template-columns: 1fr; gap: 3rem; }
   .cards3, .plan-grid, .fgrid, .steps2 { grid-template-columns: 1fr; }
   .pricing { grid-template-columns: repeat(2, 1fr); }
-  .cgrid { grid-template-columns: repeat(2, 1fr); } .cgrid > div::after { display: none; }
   .steps2::before { display: none; }
   .fcols { grid-template-columns: 1fr 1fr; }
   .viz { max-width: 440px; } .mock .chip { right: 6px; } .mock .chip2 { left: 6px; }
@@ -320,9 +310,9 @@ section { position: relative; padding: 6.5rem 0; overflow: hidden; }
 .logo-gold { filter: drop-shadow(0 0 18px rgba(255, 201, 51, .5)); }
 
 /* ---------- typography: Exo 2 (display — slanted like the NET logo) + Manrope (text) ---------- */
-.home h1, .home h2, .home h3, .home h4, .bgtext, .big, .price, .cgrid b, .brand-t, .mock-stats b, .float-card b, .step2 .n, .kicker, .coin, .acc-q, .pill, .tag, .ribbon { font-family: var(--font-head); }
+.home h1, .home h2, .home h3, .home h4, .bgtext, .big, .price, .brand-t, .mock-stats b, .float-card b, .step2 .n, .kicker, .coin, .acc-q, .pill, .tag, .ribbon { font-family: var(--font-head); }
 .hbtn { font-family: var(--font-head); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; font-size: .95rem; }
-.home h1, .home h2, .bgtext, .cgrid b, .plan-card .big, .pc .price, .home .brand-t, .hero .type { font-style: italic; }
+.home h1, .home h2, .bgtext, .plan-card .big, .pc .price, .home .brand-t, .hero .type { font-style: italic; }
 .home h1, .home h2 { font-weight: 800; letter-spacing: -.005em; }
 .home h3, .home h4 { font-weight: 700; letter-spacing: .005em; }
 .hero h1 { font-size: clamp(2.6rem, 6.2vw, 5.3rem); line-height: 1.02; font-weight: 900; }
@@ -336,7 +326,7 @@ section { position: relative; padding: 6.5rem 0; overflow: hidden; }
 .home .brand-t { font-size: 1.3rem; font-weight: 800; }
 .plan-card .big { font-size: clamp(1.9rem, 2.9vw, 2.6rem); white-space: nowrap; padding-right: .1em; }
 .hero .type { margin-bottom: .6rem; font-weight: 700; }
-.type, .cgrid b, .plan-card .big { font-variant-numeric: tabular-nums; }
+.type, .plan-card .big { font-variant-numeric: tabular-nums; }
 
 /* ==========================================================================
    Plan sections from the New Era Trading guide (income coins, 12 levels, multiplier, rules, week)

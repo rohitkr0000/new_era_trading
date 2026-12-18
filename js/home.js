@@ -24,7 +24,6 @@
 
   function start(pub) {
   var S = Object.assign({}, DEFAULTS, (pub.ok && pub.settings) || {});
-  var stats = (pub.extras && pub.extras.stats) || { members: 0, active: 0, orders: 0, paid: 0 };
 
   /* ---------------- live data -> DOM ---------------- */
 
@@ -39,11 +38,6 @@
     ['⚖️', S.capNonWorking + 'X / ' + S.capWorking + 'X Cap'], ['🚀', '$' + S.minJoin + ' Joining'], ['💸', '$' + S.minWithdraw + ' Withdrawals'], ['📅', 'Mon – Fri Trading'],
     ['⏰', Store.hourLabel(S.withdrawStart) + ' – ' + Store.hourLabel(S.withdrawEnd)], ['✅', S.receiptHours + '-hr Receipt'], ['👛', 'Instant Wallet'], ['💬', 'Support Tickets']];
   $('pills').innerHTML = pills.map(function (p, i) { return '<span class="pill" style="--k:' + i + '">' + p[0] + ' ' + p[1] + '</span>'; }).join('');
-
-  $('cMembers').dataset.count = stats.members;
-  $('cActive').dataset.count = stats.active;
-  $('cOrders').dataset.count = stats.orders;
-  $('cPaid').dataset.count = Math.round(stats.paid);
 
   /* ---- plan sections (all values come from the plan settings) ---- */
   $('cpRoi').textContent = S.roiPct + '%'; $('cpDirect').textContent = S.directPct + '%'; $('cpRetopup').textContent = S.retopupPct + '%';
