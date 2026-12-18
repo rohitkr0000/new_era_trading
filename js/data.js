@@ -127,8 +127,15 @@
 
   /* ---------------- earning cap ---------------- */
   function investedTotal(userId) { var u = byId(userId); return u ? round2(u.invested || 0) : 0; }
+  // Built from the wallet balance plus whatever legitimately left it (withdrawals, P2P sent, the
+  // retired "buy a package from the income wallet" feature) rather than a raw sum of INCOME_TYPES
+  // credits — a withdrawal/transfer is a wash, but an admin-deduct correction isn't, so it correctly
+  // shrinks this total too. Mirrors the backend's PlanEngine::incomeTotal().
+  var PAID_OUT_TYPES = ['withdrawal', 'transfer', 'refund', 'purchase'];
   function incomeTotal(userId) {
-    return round2(db.tx.reduce(function (s, t) { return t.userId === userId && INCOME_TYPES.indexOf(t.type) > -1 ? s + t.amount : s; }, 0));
+    var u = byId(userId);
+    var paidOut = db.tx.reduce(function (s, t) { return t.userId === userId && PAID_OUT_TYPES.indexOf(t.type) > -1 ? s + t.amount : s; }, 0);
+    return round2((u ? u.wallet : 0) - paidOut);
   }
   function activeDirects(userId) { return directs(userId).filter(isActive).length; }
   // level-1 business = what the member's ACTIVE direct referrals have invested
