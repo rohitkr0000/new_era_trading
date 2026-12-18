@@ -288,22 +288,27 @@ class PlanEngine
                 }
             }
 
-            // 12-level income on this investment (joining AND retopup): level k pays levelPct[k-1] %,
-            // unlocked only when the receiver has ≥ k active direct referrals (12 directs → all 12 levels) —
-            // unless the receiver has the admin-set level_unlock_exempt flag (founder/company accounts)
+            // 12-level income on this investment (joining AND retopup), starting one generation above the
+            // immediate sponsor — that sponsor already earns direct/retopup income on this same investment
+            // (above), so is excluded here entirely. Level k pays levelPct[k-1] %, unlocked only when the
+            // receiver has ≥ k active direct referrals (12 directs → all 12 levels) — unless the receiver has
+            // the admin-set level_unlock_exempt flag (founder/company accounts).
             $cur = $u;
-            foreach ($s['levelPct'] as $i => $pct) {
-                if (! $cur->sponsor_id) break;
-                $cur = User::find($cur->sponsor_id);
-                $lvl = $i + 1;
-                if ($pct <= 0) continue;
-                if (! $this->isActive($cur)) {
-                    $this->recordForfeit($cur->id, Money::pct($amount, $pct),
-                        'Level ' . $lvl . ' income forfeited — #' . $cur->code . ' is not active (no package bought yet, or blocked) #' . $u->code . ' (' . $s['currency'] . $amount . ')');
-                    continue;
+            if ($cur->sponsor_id) {
+                $cur = User::find($cur->sponsor_id);   // the immediate sponsor — skipped, paid separately above
+                foreach ($s['levelPct'] as $i => $pct) {
+                    if (! $cur->sponsor_id) break;
+                    $cur = User::find($cur->sponsor_id);
+                    $lvl = $i + 1;
+                    if ($pct <= 0) continue;
+                    if (! $this->isActive($cur)) {
+                        $this->recordForfeit($cur->id, Money::pct($amount, $pct),
+                            'Level ' . $lvl . ' income forfeited — #' . $cur->code . ' is not active (no package bought yet, or blocked) #' . $u->code . ' (' . $s['currency'] . $amount . ')');
+                        continue;
+                    }
+                    if ($s['levelUnlockPerLevel'] && ! $cur->level_unlock_exempt && $this->activeDirects($cur->id) < $lvl) continue;
+                    $this->credit($cur->id, 'level', Money::pct($amount, $pct), 'Level ' . $lvl . ' income #' . $u->code . ' (' . $s['currency'] . $amount . ')', $u->id, null, $orderId);
                 }
-                if ($s['levelUnlockPerLevel'] && ! $cur->level_unlock_exempt && $this->activeDirects($cur->id) < $lvl) continue;
-                $this->credit($cur->id, 'level', Money::pct($amount, $pct), 'Level ' . $lvl . ' income #' . $u->code . ' (' . $s['currency'] . $amount . ')', $u->id, null, $orderId);
             }
 
             // team business per binary leg (shown in the genealogy; no binary payout in this plan)

@@ -201,22 +201,26 @@ try {
     check('capMode "directs": 10 directs are still not 12', ! $plan->isWorking($N->id));
     Settings::update(['capMode' => 'business', 'roiDays' => 25]);
 
-    section('Direct income 5% + retopup income 5% + level 1 (2%)');
+    section('Direct income 5% + retopup income 5% + level 1 (2%, to the SPONSOR\'S sponsor — the immediate sponsor already earns direct/retopup on this same investment, so earns no level income on it)');
     at($MON);
-    $S1 = $mk('sp', null, 100);
+    $GS1 = $mk('gs1', null, 100);
+    $S1 = $mk('sp', $GS1, 100);
     $M1 = $mk('m1', $S1, 50);
     eq('sponsor earns 5% of joining $50 = $2.50 direct', sumType($S1->id, 'direct'), '2.50');
-    eq('plus level-1 income 2% of $50 = $1.00', sumType($S1->id, 'level'), '1.00');
+    eq('…but the immediate sponsor earns NO level income on the same investment', sumType($S1->id, 'level'), '0.00');
+    eq('instead the sponsor\'s sponsor earns level-1 income: 2% of $50 = $1.00', sumType($GS1->id, 'level'), '1.00');
     $plan->invest($M1->id, 20);
     eq('sponsor earns 5% of retopup $20 = $1.00 retopup income', sumType($S1->id, 'retopup'), '1.00');
-    eq('level-1 income also on the retopup: 1.00 + 0.40', sumType($S1->id, 'level'), '1.40');
+    eq('level-1 income (to the sponsor\'s sponsor) also on the retopup: 1.00 + 0.40', sumType($GS1->id, 'level'), '1.40');
     eq('retopup does NOT pay "direct" again', DB::table('ledger')->where('user_id', $S1->id)->where('type', 'direct')->count(), 1);
     eq('member invested total', $M1->fresh()->invested, '70.00');
-    // the example from the rules: 100 members at level 1, each $5 → $500 × 2% = $10
-    $Z = $mk('z', null, 100);
+    // the example from the rules: 100 members at level 1 (now paid to Z's sponsor, not Z), each $5 → $500 × 2% = $10
+    $ZS = $mk('zs', null, 100);
+    $Z = $mk('z', $ZS, 100);
     for ($i = 1; $i <= 100; $i++) $plan->register(['name' => "Z$i", 'email' => "z$i@test.local", 'password' => 'secret1', 'phone' => '97' . str_pad((string) $i, 8, '0', STR_PAD_LEFT), 'sponsorCode' => $Z->code, 'amount' => 5], false);
-    eq('100 direct members × $5 → level-1 income $10.00 (2% of $500)', sumType($Z->id, 'level'), '10.00');
-    eq('…and direct income 5% of $500 = $25.00', sumType($Z->id, 'direct'), '25.00');
+    eq('100 direct members of Z, $5 each → level-1 income $10.00 (2% of $500) goes to Z\'s sponsor', sumType($ZS->id, 'level'), '10.00');
+    eq('…and direct income 5% of $500 = $25.00 still goes to Z, the immediate sponsor', sumType($Z->id, 'direct'), '25.00');
+    eq('Z itself earns no level income from its own 100 directs', sumType($Z->id, 'level'), '0.00');
 
     section('Referral income is forfeited (not lost) when the sponsor/upline is not active');
     at($MON);
@@ -224,64 +228,72 @@ try {
     eq('a freshly registered member with no amount is inactive', $IS->invested, '0.00');
     $RM = $mk('refd', $IS, 50);                             // joins under the inactive sponsor
     eq('the inactive sponsor earns NO direct income', sumType($IS->id, 'direct'), '0.00');
-    eq('…nor level-1 income (same person, same reason)', sumType($IS->id, 'level'), '0.00');
     $forfeits = DB::table('deductions')->where('user_id', $IS->id)->where('type', 'referral_forfeit')->where('status', 'Deducted')->get();
-    eq('two forfeited rows are logged instead of vanishing: direct ($2.50) + level 1 ($1.00)', $forfeits->count(), 2);
+    eq('one forfeited row is logged instead of vanishing: direct ($2.50) — no level forfeit here, since the immediate sponsor never earns level income at all, active or not', $forfeits->count(), 1);
     check('the direct-income forfeit is exactly 5% of $50 = $2.50', $forfeits->contains(fn ($d) => Money::r($d->amount) === '2.50' && str_contains($d->note, 'Direct Referral')), json_encode($forfeits));
-    check('the level-1 forfeit is exactly 2% of $50 = $1.00', $forfeits->contains(fn ($d) => Money::r($d->amount) === '1.00' && str_contains($d->note, 'Level 1')), json_encode($forfeits));
-    eq('nothing was actually deducted from anyone\'s balance — this is unpaid income, not a charge', DB::table('deductions')->where('user_id', $IS->id)->where('type', 'referral_forfeit')->sum('amount'), '3.50');
+    eq('nothing was actually deducted from anyone\'s balance — this is unpaid income, not a charge', DB::table('deductions')->where('user_id', $IS->id)->where('type', 'referral_forfeit')->sum('amount'), '2.50');
 
     $plan->invest($RM->id, 20);                             // a retopup, sponsor still inactive
     eq('retopup income is forfeited too, not just the first joining', sumType($IS->id, 'retopup'), '0.00');
     eq('retopup forfeit is 5% of $20 = $1.00', DB::table('deductions')->where('user_id', $IS->id)->where('type', 'referral_forfeit')->where('note', 'like', 'Retopup%')->value('amount'), '1.00');
-    eq('…plus another level-1 forfeit on the retopup (2% of $20 = $0.40): running total $4.90', DB::table('deductions')->where('user_id', $IS->id)->where('type', 'referral_forfeit')->sum('amount'), '4.90');
+    eq('running total of direct/retopup forfeits for IS: 2.50 + 1.00', DB::table('deductions')->where('user_id', $IS->id)->where('type', 'referral_forfeit')->sum('amount'), '3.50');
 
     $plan->invest($IS->id, 30);                             // the sponsor finally buys a package — becomes active
     $RM2 = $mk('refd2', $IS, 40);
     eq('once active, the same sponsor earns direct income normally on a NEW referral', sumType($IS->id, 'direct'), '2.00');
-    eq('…and the earlier forfeits are untouched (they are history, not retroactively paid)', DB::table('deductions')->where('user_id', $IS->id)->where('type', 'referral_forfeit')->count(), 4);
+    eq('…and the earlier forfeits are untouched (they are history, not retroactively paid)', DB::table('deductions')->where('user_id', $IS->id)->where('type', 'referral_forfeit')->count(), 2);
 
-    section('12-level income — unlocked level by level (level k needs k active directs)');
+    section('Level-1 income is forfeited too, when the recipient (the sponsor\'s sponsor) is not active');
+    $GI = $mk('ginact', null);                              // inactive grandsponsor — never buys a package
+    $AS = $mk('aspon', $GI, 100);                           // active immediate sponsor, under the inactive grandsponsor
+    $mk('child', $AS, 50);                                  // joins — AS earns direct income; GI should forfeit level-1
+    eq('the active immediate sponsor still earns direct income normally', sumType($AS->id, 'direct'), '2.50');
+    eq('the inactive grandsponsor (level-1 recipient) earns no level income', sumType($GI->id, 'level'), '0.00');
+    $giForfeits = DB::table('deductions')->where('user_id', $GI->id)->where('type', 'referral_forfeit')->where('status', 'Deducted')->get();
+    check('…it is logged as a forfeit instead of vanishing (2% of $50 = $1.00)', $giForfeits->contains(fn ($d) => Money::r($d->amount) === '1.00' && str_contains($d->note, 'Level 1')), json_encode($giForfeits));
+
+    section('12-level income — now starts one generation above the immediate sponsor; unlocked level by level (level k needs k active directs)');
     at($MON);
-    // P has 3 directs; X1 has a chain below it: P → X1 (L1) → Y2 (L2) → Y3 (L3) → Y4 (L4) → Y5 (L5)
+    // P has 3 directs; a chain below X1 goes deep: P → X1 (immediate sponsor, excluded) → Y2 → Y3 → Y4 → Y5 → Y6
+    // P receives new-level-(depth-1) income from an investment made "depth" generations below P.
     $P = $mk('p', null, 100);
     $X = [$mk('x1', $P, 100), $mk('x2', $P, 100), $mk('x3', $P, 100)];
-    $Y2 = $mk('y2', $X[0], 100); $Y3 = $mk('y3', $Y2, 100); $Y4 = $mk('y4', $Y3, 100); $Y5 = $mk('y5', $Y4, 100);
-    eq('3 directs → levels 1–3 paid: 3×$2 + $1 + $0.20 = $7.20 (levels 4 and 5 are locked)', sumType($P->id, 'level'), '7.20');
+    eq('P\'s 3 directs (X1-X3) joining pays P no level income at all — they are P\'s immediate sponsees, excluded', sumType($P->id, 'level'), '0.00');
+    eq('…P only earns direct income from them: 3 × 5% of $100 = $15.00', sumType($P->id, 'direct'), '15.00');
+    $Y2 = $mk('y2', $X[0], 100); $Y3 = $mk('y3', $Y2, 100); $Y4 = $mk('y4', $Y3, 100); $Y5 = $mk('y5', $Y4, 100); $Y6 = $mk('y6', $Y5, 100);
+    eq('3 directs → P\'s new levels 1-3 are paid from the chain below X1: $2 (L1, from Y2) + $1 (L2, from Y3) + $0.20 (L3, from Y4) = $3.20 (level 4, from Y5, is locked)', sumType($P->id, 'level'), '3.20');
     $X4 = $mk('x4', $P, 100);
-    eq('4th direct joins → +$2 level 1', sumType($P->id, 'level'), '9.20');
-    $plan->invest($Y4->id, 100);
-    eq('now level 4 is unlocked: Y4 retopup pays 0.2% = $0.20', sumType($P->id, 'level'), '9.40');
+    eq('4th direct (X4) joining still pays P no level income, same reason', sumType($P->id, 'level'), '3.20');
     $plan->invest($Y5->id, 100);
-    eq('level 5 still locked (needs 5 directs): no change', sumType($P->id, 'level'), '9.40');
+    eq('now level 4 is unlocked (P has 4 directs): Y5\'s retopup pays 0.2% = $0.20', sumType($P->id, 'level'), '3.40');
+    $plan->invest($Y6->id, 100);
+    eq('level 5 still locked (needs 5 directs): no change', sumType($P->id, 'level'), '3.40');
 
-    // R has 12 directs, then a chain 13 levels deep
+    // R has 12 directs, then a chain 14 generations deep (one generation deeper than before, since level
+    // income now starts one generation higher up)
     $R = $mk('r', null, 100);
     $D = []; for ($i = 1; $i <= 12; $i++) $D[] = $mk("d$i", $R, 100);
-    $chain = [$D[0]]; for ($lvl = 2; $lvl <= 13; $lvl++) $chain[] = $mk("c$lvl", end($chain), 100);   // chain[0]=L1 … chain[11]=L12, chain[12]=L13
-    $exp = '0.00';
-    for ($i = 1; $i <= 12; $i++) $exp = Money::add($exp, Money::pct(100, $S['levelPct'][0]));            // D1..D12 at level 1
-    for ($lvl = 2; $lvl <= 12; $lvl++) $exp = Money::add($exp, Money::pct(100, $S['levelPct'][$lvl - 1])); // chain levels 2..12
-    eq('12 directs → all 12 levels paid: 12×$2 + $1 + 10×$0.20 = $27.00', sumType($R->id, 'level'), $exp);
-    eq('expected total is $27.00', $exp, '27.00');
-    eq('level 13 pays nothing', DB::table('ledger')->where('user_id', $R->id)->where('from_id', $chain[12]->id)->where('type', 'level')->count(), 0);
-    eq('each level pays the right amount (L12 = $0.20)', DB::table('ledger')->where('user_id', $R->id)->where('from_id', $chain[11]->id)->where('type', 'level')->value('amount'), '0.20');
+    eq('R\'s 12 directs joining pays R no level income — they are R\'s immediate sponsees, excluded', sumType($R->id, 'level'), '0.00');
     eq('direct income from 12 directs = 12 × $5', sumType($R->id, 'direct'), '60.00');
+    $chain = [$D[0]]; for ($lvl = 2; $lvl <= 14; $lvl++) $chain[] = $mk("c$lvl", end($chain), 100);   // chain[0]=depth 1 (=D1) … chain[12]=depth 13, chain[13]=depth 14
+    eq('the chain below (depths 2-13) pays R all 12 levels in full: 5% of $100 = $5.00 total', sumType($R->id, 'level'), '5.00');
+    eq('level 12 specifically: depth 13 pays 0.2%', DB::table('ledger')->where('user_id', $R->id)->where('from_id', $chain[12]->id)->where('type', 'level')->value('amount'), '0.20');
+    eq('one generation further (depth 14) pays nothing — there is no level 13', DB::table('ledger')->where('user_id', $R->id)->where('from_id', $chain[13]->id)->where('type', 'level')->count(), 0);
 
     section('level_unlock_exempt — a founder/company account can get all 12 levels without 12 active directs');
     $F = $mk('founder', null, 100);
     DB::table('users')->where('id', $F->id)->update(['level_unlock_exempt' => true]);
-    $chainF = [$mk('f1', $F, 100)]; for ($lvl = 2; $lvl <= 13; $lvl++) $chainF[] = $mk("f$lvl", end($chainF), 100);
-    // one chain, not 12 directs — so (unlike $R above) each level is paid exactly once: L1 2% + L2 1% + 10 x L3-12 0.2% = $5.00
-    $expF = '0.00'; for ($lvl = 1; $lvl <= 12; $lvl++) $expF = Money::add($expF, Money::pct(100, $S['levelPct'][$lvl - 1]));
-    eq('exempt founder with only 1 real direct still gets levels 1-12, one payment each: $5.00', sumType($F->id, 'level'), $expF);
+    $chainF = [$mk('f1', $F, 100)]; for ($lvl = 2; $lvl <= 14; $lvl++) $chainF[] = $mk("f$lvl", end($chainF), 100);
+    // F has only 1 real direct (f1, excluded — immediate sponsor) — the rest of the chain (depths 2-13) pays
+    // F all 12 levels once each: L1 2% + L2 1% + 10 x L3-12 0.2% = $5.00
+    eq('exempt founder with only 1 real direct still gets levels 1-12, one payment each: $5.00', sumType($F->id, 'level'), '5.00');
     check('…but activeDirects() really is just 1, not 12 — the exemption bypassed the rule, it did not happen to satisfy it', $plan->activeDirects($F->id) === 1, (string) $plan->activeDirects($F->id));
-    eq('level 12 specifically paid (0.2% of $100 = $0.20) — proves the deep levels were not just skipped', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[11]->id)->where('type', 'level')->value('amount'), '0.20');
-    eq('level 13 still pays nothing even for an exempt account', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[12]->id)->where('type', 'level')->count(), 0);
+    eq('level 12 specifically paid (0.2% of $100 = $0.20) — proves the deep levels were not just skipped', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[12]->id)->where('type', 'level')->value('amount'), '0.20');
+    eq('one generation further (depth 14) pays nothing — there is no level 13, even for an exempt account', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[13]->id)->where('type', 'level')->count(), 0);
     DB::table('users')->where('id', $F->id)->update(['level_unlock_exempt' => false]);
-    $l12Before = DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[11]->id)->where('type', 'level')->count();
-    $plan->invest($chainF[11]->id, 15);   // chainF[11] sits at level 12 relative to F
-    eq('turning the exemption back off restores the normal rule: level 12 no longer pays (F still has only 1 real direct)', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[11]->id)->where('type', 'level')->count(), $l12Before);
+    $l12Before = DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[12]->id)->where('type', 'level')->count();
+    $plan->invest($chainF[12]->id, 15);   // chainF[12] sits at depth 13 (new level 12) relative to F
+    eq('turning the exemption back off restores the normal rule: level 12 no longer pays (F still has only 1 real direct)', DB::table('ledger')->where('user_id', $F->id)->where('from_id', $chainF[12]->id)->where('type', 'level')->count(), $l12Before);
 
     section('Level income is on investments, NOT on ROI');
     $lvBefore = DB::table('ledger')->where('type', 'level')->count();
