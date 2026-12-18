@@ -91,9 +91,22 @@ class PlanEngine
         return Money::cmp($this->directBusiness($userId), Money::mul($invested, $s['capBusinessMultiple'] ?? 5)) >= 0;
     }
 
+    /**
+     * How much capped income (roi/direct/retopup/level) this member has ever actually earned, for the earning
+     * cap. Built from the wallet balance plus whatever legitimately left it (withdrawals, P2P sent) rather than
+     * a raw sum of INCOME_TYPES credits — a withdrawal/transfer is a wash (money leaves the wallet, the same
+     * amount joins this total, so it never shrinks the cap just because the money was taken out), but an
+     * admin-deduct correction (e.g. reversing a mistaken early withdrawal) is not, so it correctly shrinks this
+     * total too, without needing its own bookkeeping against the cap. A rejected withdrawal's "refund" credit
+     * is included in the same netting — it cancels its own "withdrawal" debit (the money never really left),
+     * rather than being counted as newly-earned income on top of the wallet balance it already restored.
+     */
     public function incomeTotal(int $userId): string
     {
-        return Money::r(DB::table('ledger')->where('user_id', $userId)->whereIn('type', self::INCOME_TYPES)->sum('amount'));
+        $u = User::find($userId);
+        if (! $u) return '0.00';
+        $paidOut = DB::table('ledger')->where('user_id', $userId)->whereIn('type', ['withdrawal', 'transfer', 'refund'])->sum('amount');
+        return Money::sub($u->wallet, $paidOut);
     }
 
     /** @return array{cap:string, used:string, left:string, pct:float, mult:float, working:bool, unlimited:bool} */

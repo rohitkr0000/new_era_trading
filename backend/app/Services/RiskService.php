@@ -133,9 +133,13 @@ class RiskService
             ->groupBy('u.id', 'u.invested')->havingRaw('SUM(l.amount) > u.invested * ?', [$minMult])->pluck('u.id');
         foreach (User::whereIn('id', $cand)->get() as $u) {
             $c = $this->plan->capInfo($u);
-            if (! $c['unlimited'] && Money::cmp($c['used'], Money::add($c['cap'], '0.01')) > 0) {
-                $over = Money::r(Money::sub($c['used'], $c['cap']));
-                $out[] = self::f($u->id, 'over-cap', 'high', 'Income is above the earning cap', "{$u->code}: earned {$c['used']} but the {$c['mult']}X cap is {$c['cap']} (over by $over).", "cap:{$c['used']}:{$c['cap']}", ['earned' => $c['used'], 'cap' => $c['cap']]);
+            // the raw ledger total, not capInfo()'s wallet-reconciled $c['used'] — this check exists to catch
+            // the engine failing to trim a credit, which is a ledger-record question, independent of whatever
+            // later happened to the wallet (a legitimate withdrawal/transfer, or an admin correction).
+            $earned = Money::r(DB::table('ledger')->where('user_id', $u->id)->whereIn('type', PlanEngine::INCOME_TYPES)->sum('amount'));
+            if (! $c['unlimited'] && Money::cmp($earned, Money::add($c['cap'], '0.01')) > 0) {
+                $over = Money::r(Money::sub($earned, $c['cap']));
+                $out[] = self::f($u->id, 'over-cap', 'high', 'Income is above the earning cap', "{$u->code}: earned {$earned} but the {$c['mult']}X cap is {$c['cap']} (over by $over).", "cap:{$earned}:{$c['cap']}", ['earned' => $earned, 'cap' => $c['cap']]);
             }
         }
         return $out;
