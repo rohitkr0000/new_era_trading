@@ -100,12 +100,15 @@ class PlanEngine
      * total too, without needing its own bookkeeping against the cap. A rejected withdrawal's "refund" credit
      * is included in the same netting — it cancels its own "withdrawal" debit (the money never really left),
      * rather than being counted as newly-earned income on top of the wallet balance it already restored.
+     * "purchase" (a retired feature — packages could once be bought straight from the income wallet, not just
+     * the purchase wallet) is included too: that money was genuinely earned and then spent, not reversed, so
+     * it must stay counted, exactly like a withdrawal or an outbound P2P transfer.
      */
     public function incomeTotal(int $userId): string
     {
         $u = User::find($userId);
         if (! $u) return '0.00';
-        $paidOut = DB::table('ledger')->where('user_id', $userId)->whereIn('type', ['withdrawal', 'transfer', 'refund'])->sum('amount');
+        $paidOut = DB::table('ledger')->where('user_id', $userId)->whereIn('type', ['withdrawal', 'transfer', 'refund', 'purchase'])->sum('amount');
         return Money::sub($u->wallet, $paidOut);
     }
 
