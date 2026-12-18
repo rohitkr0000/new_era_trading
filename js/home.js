@@ -40,14 +40,6 @@
     ['⏰', Store.hourLabel(S.withdrawStart) + ' – ' + Store.hourLabel(S.withdrawEnd)], ['✅', S.receiptHours + '-hr Receipt'], ['👛', 'Instant Wallet'], ['💬', 'Support Tickets']];
   $('pills').innerHTML = pills.map(function (p, i) { return '<span class="pill" style="--k:' + i + '">' + p[0] + ' ' + p[1] + '</span>'; }).join('');
 
-  var leaders = (pub.extras && pub.extras.leaders) || [];
-  $('lgrid').innerHTML = leaders.map(function (m, i) {
-    return '<div data-r style="--d:' + i * 120 + '"><div class="tilt gcard leader"><div class="av">' + esc(UI.initials(m.name)) + '</div>' +
-      '<h3>' + esc(m.name) + '</h3><div class="meta">' + esc(m.code) + ' · ' + m.team + ' in team</div>' +
-      '<span class="pk" style="background:rgba(255,201,51,.18);color:#ffc933">' + '#' + (i + 1) + ' leader' + '</span>' +
-      '<a class="more" href="register.html?sponsor=' + encodeURIComponent(m.code) + '">Join this team →</a></div></div>';
-  }).join('');
-
   $('cMembers').dataset.count = stats.members;
   $('cActive').dataset.count = stats.active;
   $('cOrders').dataset.count = stats.orders;

@@ -229,16 +229,6 @@ section { position: relative; padding: 6.5rem 0; overflow: hidden; }
 .ft { padding: 1.8rem; }
 .ft .ic { font-size: 2rem; margin-bottom: .8rem; display: inline-block; transition: transform .5s var(--e); }
 .gcard:hover .ic { transform: scale(1.25) rotate(-8deg); }
-.leaders { background: var(--bg); }
-.lgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4rem; position: relative; z-index: 2; }
-.leader { text-align: center; padding: 2rem 1.2rem 1.6rem; }
-.leader .av { width: 96px; height: 96px; border-radius: 50%; margin: 0 auto 1rem; display: grid; place-items: center; font-size: 1.8rem; font-weight: 800; position: relative; background: var(--grad2); box-shadow: 0 0 40px rgba(30, 108, 255, .6); }
-.leader .av::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2px dashed var(--gold); animation: spin 14s linear infinite; }
-.leader h3 { font-size: 1.15rem; margin-bottom: .1rem; }
-.leader .meta { font-size: .85rem; color: var(--mut); margin-bottom: .8rem; }
-.leader .pk { display: inline-block; padding: .15rem .8rem; border-radius: 99px; font-size: .75rem; font-weight: 700; margin-bottom: .8rem; }
-.leader .more { display: block; font-weight: 700; color: var(--gold); font-size: .9rem; }
-
 /* ---------- counters ---------- */
 .counters { padding: 5.5rem 0; background: linear-gradient(120deg, #06163f, #0a2a6e 55%, #3d2c05); }
 .counters::before { content: ""; position: absolute; inset: 0; background: radial-gradient(500px 250px at 20% 0, rgba(255, 201, 51, .35), transparent), radial-gradient(500px 250px at 85% 100%, rgba(34, 211, 238, .25), transparent); }
@@ -295,7 +285,7 @@ section { position: relative; padding: 6.5rem 0; overflow: hidden; }
 @media (max-width: 1000px) {
   .hero-grid, .about-grid, .why-grid, .faq-grid { grid-template-columns: 1fr; gap: 3rem; }
   .cards3, .plan-grid, .fgrid, .steps2 { grid-template-columns: 1fr; }
-  .pricing, .lgrid { grid-template-columns: repeat(2, 1fr); }
+  .pricing { grid-template-columns: repeat(2, 1fr); }
   .cgrid { grid-template-columns: repeat(2, 1fr); } .cgrid > div::after { display: none; }
   .steps2::before { display: none; }
   .fcols { grid-template-columns: 1fr 1fr; }
@@ -310,7 +300,7 @@ section { position: relative; padding: 6.5rem 0; overflow: hidden; }
 }
 @media (max-width: 560px) {
   section { padding: 4.5rem 0; }
-  .pricing, .lgrid { grid-template-columns: 1fr; }
+  .pricing { grid-template-columns: 1fr; }
   .checks { grid-template-columns: 1fr; }
   .float-card { transform: scale(.82); } .fc1 { left: -6%; } .fc2 { right: -6%; }
   .glow-cursor { display: none; }
@@ -324,13 +314,13 @@ section { position: relative; padding: 6.5rem 0; overflow: hidden; }
 .hbtn.pri, .play, .mock .chip, .checks li::before, .gcard .arrow, .acc-q i, .pc li::before, .ribbon, .totop, .step2:hover .n, .pill:hover, .cta-box .hbtn { color: #1a1200; }
 .mock .chip2 { color: #fff; }
 .hbtn.pri::after { background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .7), transparent); }
-.leader .av, .plan-card .ic, .feat .fi, .float-card .ic { color: #fff; }
+.plan-card .ic, .feat .fi, .float-card .ic { color: #fff; }
 .nd.you text { fill: #1a1200; }
 .eyebrow i { background: var(--gold); }
 .logo-gold { filter: drop-shadow(0 0 18px rgba(255, 201, 51, .5)); }
 
 /* ---------- typography: Exo 2 (display — slanted like the NET logo) + Manrope (text) ---------- */
-.home h1, .home h2, .home h3, .home h4, .bgtext, .big, .price, .cgrid b, .brand-t, .mock-stats b, .float-card b, .step2 .n, .leader .av, .kicker, .coin, .acc-q, .pill, .tag, .ribbon { font-family: var(--font-head); }
+.home h1, .home h2, .home h3, .home h4, .bgtext, .big, .price, .cgrid b, .brand-t, .mock-stats b, .float-card b, .step2 .n, .kicker, .coin, .acc-q, .pill, .tag, .ribbon { font-family: var(--font-head); }
 .hbtn { font-family: var(--font-head); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; font-size: .95rem; }
 .home h1, .home h2, .bgtext, .cgrid b, .plan-card .big, .pc .price, .home .brand-t, .hero .type { font-style: italic; }
 .home h1, .home h2 { font-weight: 800; letter-spacing: -.005em; }
