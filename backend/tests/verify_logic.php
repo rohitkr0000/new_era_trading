@@ -502,11 +502,17 @@ try {
     $again = $comp->accrue();
     eq('running the job again for the same day does nothing (idempotent)', $again, 0);
 
-    // member A: matured — re-compound its frozen total into a fresh 25-day cycle
+    // member A: matured — the FIRST re-compound forfeits the original $100 principal; only the growth
+    // ($225.75 - $100 = $125.75) carries into the fresh 25-day cycle
+    $maturedA1 = (float) $orderA->matured_balance;
     $rc = $comp->recompound($CA->id, $orderA->id);
-    check('re-compound starts a new cycle from the matured total', abs($rc['principal'] - (float) $orderA->matured_balance) < 0.01, json_encode($rc));
+    check('re-compound forfeits the original $100 principal, carrying only the growth forward', abs($rc['principal'] - ($maturedA1 - 100)) < 0.01, json_encode($rc));
     eq('the order runs again', DB::table('orders')->where('id', $orderA->id)->value('status'), 'running');
     eq('…with its pending interest reset', Money::r(DB::table('orders')->where('id', $orderA->id)->value('pending_interest')), '0.00');
+    eq('…orders.amount itself is untouched — it still records what was originally invested', Money::r(DB::table('orders')->where('id', $orderA->id)->value('amount')), '100.00');
+    eq('…but principal_forfeited now flips on, so a future withdrawal knows that principal is already gone', (bool) DB::table('orders')->where('id', $orderA->id)->value('principal_forfeited'), true);
+    $rcForfeitA = DB::table('deductions')->where('user_id', $CA->id)->where('type', 'recompound_forfeit')->first();
+    check('the forfeited $100 is recorded for admin visibility, not silently dropped', $rcForfeitA && abs((float) $rcForfeitA->amount - 100.0) < 0.01, json_encode($rcForfeitA));
     throws('a running order cannot be re-compounded again', fn () => $comp->recompound($CA->id, $orderA->id), 'not ready to re-compound');
 
     // member B: matured too, having never acted at all — interest just piles up flat (5% of the original $100, every trading day)
@@ -514,7 +520,9 @@ try {
     eq('member B also matured at day 25 (every order matures on its own)', $orderB->status, 'matured');
     check('member B never folded or transferred: matured = $100 + 25 x flat $5.00 = $225.00', abs((float) $orderB->matured_balance - 225.00) < 0.01, json_encode($orderB));
     eq('member B has earned no cash at all — nothing was ever transferred', Money::r(User::find($CB->id)->wallet), '0.00');
-    $comp->recompound($CB->id, $orderB->id);
+    $maturedB1 = (float) $orderB->matured_balance;
+    $rcB = $comp->recompound($CB->id, $orderB->id);
+    check('member B\'s first re-compound forfeits the original $100 too: only $125 growth carries forward', abs($rcB['principal'] - ($maturedB1 - 100)) < 0.01, json_encode($rcB));
 
     // run a date range, deciding one or more orders' pending interest the same way every day it has accrued
     $runAndDecide = function (string $from, string $to, array $decisions) use ($comp) {
@@ -536,11 +544,22 @@ try {
     check('repeatedly transferring stays within the 2X cap of $200', $cashA > 0 && $cashA <= 200.0, 'cash ' . $cashA);
     $orderA2 = DB::table('orders')->where('id', $orderA->id)->first();
     eq('the second cycle matures too, right on schedule', $orderA2->status, 'matured');
-    check('…but the base never grew (every day was transferred, not folded): $225.75 + one final undecided $11.29 day', abs((float) $orderA2->matured_balance - 237.04) < 0.01, json_encode($orderA2));
+    $expectA2 = Money::add($rc['principal'], Money::pct($rc['principal'], 5));   // base never grew (every day was transferred) + one final undecided day
+    check('…but the base never grew (every day was transferred, not folded): new (post-forfeit) principal + one final undecided day', abs((float) $orderA2->matured_balance - (float) $expectA2) < 0.01, json_encode($orderA2));
 
     $orderB2 = DB::table('orders')->where('id', $orderB->id)->first();
-    check('member B keeps compounding by folding every day: ~$225 x 1.05^25 matures near $762', $orderB2->status === 'matured' && abs((float) $orderB2->matured_balance - 762.0) <= 5, json_encode($orderB2));
+    $expectB2 = $rcB['principal'] * (1.05 ** 25);   // folding every day on the post-forfeit ~$125 base
+    check('member B keeps compounding by folding every day: ~$125 x 1.05^25', $orderB2->status === 'matured' && abs((float) $orderB2->matured_balance - $expectB2) <= 5, json_encode($orderB2));
     eq('member B has still earned no cash', Money::r(User::find($CB->id)->wallet), '0.00');
+
+    // a SECOND re-compound (cycle 2 -> cycle 3) on the same order forfeits nothing more — only the very first
+    // re-compound on an order ever forfeits the original principal (principal_forfeited is already true by now)
+    $forfeitCountBefore = DB::table('deductions')->where('user_id', $CA->id)->where('type', 'recompound_forfeit')->count();
+    $rc2 = $comp->recompound($CA->id, $orderA->id);
+    eq('a second re-compound forfeits nothing — only the first one ever does', DB::table('deductions')->where('user_id', $CA->id)->where('type', 'recompound_forfeit')->count(), $forfeitCountBefore);
+    check('…the FULL matured total carries into cycle 3, nothing held back', abs($rc2['principal'] - (float) $orderA2->matured_balance) < 0.01, json_encode($rc2));
+    eq('…orders.amount is still the original $100 — never touched by any re-compound', Money::r(DB::table('orders')->where('id', $orderA->id)->value('amount')), '100.00');
+    eq('…and principal_forfeited stays true', (bool) DB::table('orders')->where('id', $orderA->id)->value('principal_forfeited'), true);
 
     // member C: $10 package, folded every trading day (replicating always-compound growth) -> matures ~$33.86;
     // withdrawing it shows the cap still only trims the GROWTH, never the principal

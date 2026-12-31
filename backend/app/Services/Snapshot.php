@@ -298,6 +298,7 @@ class Snapshot
             'schedule' => $sched->map(fn ($r) => ['day' => $r->day, 'opening' => self::num($r->opening), 'interest' => self::num($r->interest), 'expiring' => self::num($r->expiring), 'closing' => self::num($r->closing)])->values()->all(),
             'packages' => $orders->map(fn ($o) => ['orderId' => $o->id, 'ref' => $o->ref, 'amount' => self::num($o->amount), 'status' => $o->status,
                 'paidDays' => (int) $o->paid_days, 'days' => (int) $o->days, 'date' => self::ms($o->created_at), 'pendingInterest' => self::num($o->pending_interest),
+                'principalForfeited' => (bool) $o->principal_forfeited,
                 'value' => $o->status === 'matured' ? self::num($o->matured_balance) : self::num(($liveByOrder[(string) $o->id] ?? collect())->sum('amount'))])->values()->all(),
         ];
     }

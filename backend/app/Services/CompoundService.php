@@ -22,8 +22,11 @@ use Illuminate\Support\Facades\DB;
  * On day 25 the order's principal finishes its cycle. Instead of letting its value expire (vanish), the whole
  * order FREEZES ("matured"): its current total (the principal lot, plus any pending_interest never decided on)
  * is parked in orders.matured_balance and it earns nothing further, until the member either withdraws it
- * (withdrawOrder) or starts a brand-new 25-day cycle on it (recompound) — see those two methods below. A
- * still-running order cannot be withdrawn early at all; see withdrawOrder() for why.
+ * (withdrawOrder) or starts a brand-new 25-day cycle on it (recompound) — see those two methods below. The
+ * FIRST time an order is re-compounded, the original purchase amount is forfeited rather than carried into
+ * cycle 2 — only the growth above it becomes cycle 2's principal — so the same principal doesn't keep
+ * compounding cycle after cycle; later re-compounds (cycle 3, 4, ...) carry their full matured total forward.
+ * A still-running order cannot be withdrawn early at all; see withdrawOrder() for why.
  * Saturday and Sunday are not trading days: no interest, and the lot does not age.
  * The purchase day itself is trading day 1 (if it's a trading day) — released at the admin's configured
  * roiCreditHour, the same moment as every other day, not the day after. Every order tracks this on its own
@@ -202,7 +205,8 @@ class CompoundService
      * repeatedly choosing "keep compounding" could otherwise grow the base well past the original purchase
      * amount, then cash out for that growth while forfeiting only the (comparatively small) original principal.
      * The original principal is NEVER paid out to the member (it is forfeited); only the growth above it is
-     * "roi" income (capped).
+     * "roi" income (capped) — UNLESS recompound() already forfeited that principal on an earlier cycle, in
+     * which case it is gone already and the ENTIRE matured total here is growth (see principal_forfeited).
      */
     public function withdrawOrder(int $userId, int $orderId): array
     {
@@ -213,8 +217,9 @@ class CompoundService
             if ($o->status !== 'matured') throw new PlanException('This package can only be withdrawn once its ' . $o->days . '-day cycle fully matures — early withdrawal is not available.');
 
             $value = $o->matured_balance;   // pending_interest was already swept into matured_balance at maturity time
-            $growth = Money::cmp($value, $o->amount) > 0 ? Money::sub($value, $o->amount) : '0.00';
-            if (! Money::pos($growth)) throw new PlanException('Nothing to withdraw yet — only the growth above your original ' . Money::r($o->amount) . ' investment can be withdrawn; the principal itself is not paid out.');
+            $baseline = $o->principal_forfeited ? '0.00' : $o->amount;
+            $growth = Money::cmp($value, $baseline) > 0 ? Money::sub($value, $baseline) : '0.00';
+            if (! Money::pos($growth)) throw new PlanException('Nothing to withdraw yet — only the growth above your original ' . Money::r($baseline) . ' investment can be withdrawn; the principal itself is not paid out.');
 
             DB::table('orders')->where('id', $orderId)->update(['status' => 'closed', 'matured_balance' => null, 'pending_interest' => '0.00']);
 
@@ -225,7 +230,16 @@ class CompoundService
         });
     }
 
-    /** Member-initiated: start a brand-new 25-day cycle on a matured package, using its frozen total as the new principal. */
+    /**
+     * Member-initiated: start a brand-new 25-day cycle on a matured package, using its frozen total as the new
+     * principal. The VERY FIRST time this happens on an order (cycle 1 → cycle 2), the original purchase amount
+     * is forfeited first — only the growth above it carries into cycle 2 as the new principal — so the same
+     * principal doesn't keep compounding cycle after cycle. Later re-compounds on the same order (cycle 2 → 3,
+     * 3 → 4, ...) carry their full matured total forward as before, with nothing forfeited again. orders.amount
+     * itself is NEVER touched here — it stays the permanent "how much was originally invested" bookkeeping value
+     * (relied on elsewhere, e.g. the invested-total-equals-sum-of-orders check) — only the principal_forfeited
+     * flag changes, which is what withdrawOrder() actually uses to tell whether that principal is still owed.
+     */
     public function recompound(int $userId, int $orderId): array
     {
         return DB::transaction(function () use ($userId, $orderId) {
@@ -238,16 +252,24 @@ class CompoundService
             $value = $o->matured_balance;
             if (! Money::pos($value)) throw new PlanException('Nothing to re-compound.');
 
-            // orders.amount stays the ORIGINAL purchase amount for the order's lifetime (even across several re-compound
-            // cycles) — it is the permanent baseline withdrawOrder() uses to tell principal (uncapped) from growth
-            // (capped); overwriting it here would let growth rolled into a cycle quietly escape the cap forever.
+            $principal = $value;
+            if (! $o->principal_forfeited && Money::pos($o->amount)) {
+                $forfeit = Money::cmp($value, $o->amount) > 0 ? $o->amount : $value;
+                $principal = Money::sub($value, $forfeit);
+                DB::table('deductions')->insert(['user_id' => $userId, 'withdrawal_id' => null, 'type' => 'recompound_forfeit', 'note' => 'Original principal forfeited on re-compound · ' . $o->ref, 'amount' => $forfeit, 'status' => 'Deducted', 'created_at' => Carbon::now()]);
+            }
+
             $today = $this->today();
-            DB::table('compound_lots')->insert(['user_id' => $userId, 'order_id' => $orderId, 'amount' => $value, 'is_principal' => true, 'created_on' => $today, 'days_left' => $cycle]);
+            DB::table('compound_lots')->insert(['user_id' => $userId, 'order_id' => $orderId, 'amount' => $principal, 'is_principal' => true, 'created_on' => $today, 'days_left' => $cycle]);
             // a fresh cycle is its own "purchase day" too — same one-day-early start as openLot()
-            DB::table('orders')->where('id', $orderId)->update(['status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0, 'compound_through' => Carbon::parse($today)->subDay()->toDateString()]);
+            DB::table('orders')->where('id', $orderId)->update([
+                'status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0,
+                'compound_through' => Carbon::parse($today)->subDay()->toDateString(),
+                'principal_forfeited' => true,
+            ]);
 
             Snapshot::forget($userId);
-            return ['orderId' => $orderId, 'principal' => $value, 'through' => $today];
+            return ['orderId' => $orderId, 'principal' => $principal, 'through' => $today];
         });
     }
 

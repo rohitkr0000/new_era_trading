@@ -160,7 +160,8 @@
         M.card('Your compounding packages', packages.length ? '<ul class="m-kv" id="cmPkgs">' + packages.map(function (p) {
           var st = STAT[p.status] || ['—', 'muted'];
           var actions = '';
-          if (p.status === 'matured') actions = (p.value > p.amount ? '<button class="mbtn gold sm" data-wd="' + p.orderId + '">' + M.icon('coins') + 'Withdraw</button>' : '') +
+          var pBaseline = p.principalForfeited ? 0 : p.amount;
+          if (p.status === 'matured') actions = (p.value > pBaseline ? '<button class="mbtn gold sm" data-wd="' + p.orderId + '">' + M.icon('coins') + 'Withdraw</button>' : '') +
             '<button class="mbtn line sm" data-rc="' + p.orderId + '">' + M.icon('trend') + 'Re-compound</button>';
           var interestRow = p.status === 'running' ? '<div class="m-pkg-interest">' +
             '<span class="m-muted" style="font-size:.82rem">Interest earned, not yet decided <b class="pos">+' + M.money(p.pendingInterest) + '</b></span>' +
@@ -197,8 +198,12 @@
       el.querySelectorAll('[data-wd]').forEach(function (b) {
         b.onclick = function () {
           var orderId = b.dataset.wd, pkg = packages.filter(function (p) { return String(p.orderId) === orderId; })[0];
-          var growth = pkg ? Math.max(0, pkg.value - pkg.amount) : 0;
-          M.confirm('Withdraw this package', '<p>You will receive <b>' + M.money(growth) + '</b> in your income wallet — the growth above your original ' + M.money(pkg ? pkg.amount : 0) + ' investment; the principal itself is not paid out.</p>', 'Withdraw').then(function (ok) {
+          var baseline = pkg ? (pkg.principalForfeited ? 0 : pkg.amount) : 0;
+          var growth = pkg ? Math.max(0, pkg.value - baseline) : 0;
+          var msg = pkg && pkg.principalForfeited
+            ? '<p>You will receive <b>' + M.money(growth) + '</b> in your income wallet — your original ' + M.money(pkg.amount) + ' investment was already forfeited on an earlier re-compound, so the entire matured total is growth.</p>'
+            : '<p>You will receive <b>' + M.money(growth) + '</b> in your income wallet — the growth above your original ' + M.money(pkg ? pkg.amount : 0) + ' investment; the principal itself is not paid out.</p>';
+          M.confirm('Withdraw this package', msg, 'Withdraw').then(function (ok) {
             return ok ? M.askPin(ctx.me.id) : null;
           }).then(function (pin) {
             if (!pin) return null;
@@ -213,7 +218,14 @@
       el.querySelectorAll('[data-rc]').forEach(function (b) {
         b.onclick = function () {
           var orderId = b.dataset.rc, pkg = packages.filter(function (p) { return String(p.orderId) === orderId; })[0];
-          M.confirm('Re-compound this package', '<p>' + M.money(pkg ? pkg.value : 0) + ' will start a brand-new ' + cycle + '-day compounding cycle as the new principal.</p>', 'Re-compound').then(function (ok) {
+          // principalForfeited flips true the first time this order is ever re-compounded — this click forfeits
+          // the original principal only while it's still false (orders.amount itself never changes).
+          var forfeits = !!(pkg && !pkg.principalForfeited);
+          var newPrincipal = pkg ? Math.max(0, pkg.value - (forfeits ? pkg.amount : 0)) : 0;
+          var msg = forfeits
+            ? '<p><b>' + M.money(newPrincipal) + '</b> (the growth above your original ' + M.money(pkg.amount) + ' investment) will start a brand-new ' + cycle + '-day compounding cycle as the new principal — the original ' + M.money(pkg.amount) + ' is forfeited this time, so the same principal doesn\'t keep compounding cycle after cycle.</p>'
+            : '<p>' + M.money(pkg ? pkg.value : 0) + ' will start a brand-new ' + cycle + '-day compounding cycle as the new principal.</p>';
+          M.confirm('Re-compound this package', msg, 'Re-compound').then(function (ok) {
             return ok ? M.askPin(ctx.me.id) : null;
           }).then(function (pin) {
             if (!pin) return null;
