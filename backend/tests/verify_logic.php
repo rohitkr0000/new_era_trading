@@ -544,12 +544,30 @@ try {
     check('repeatedly transferring stays within the 2X cap of $200', $cashA > 0 && $cashA <= 200.0, 'cash ' . $cashA);
     $orderA2 = DB::table('orders')->where('id', $orderA->id)->first();
     eq('the second cycle matures too, right on schedule', $orderA2->status, 'matured');
-    $expectA2 = Money::add($rc['principal'], Money::pct($rc['principal'], 5));   // base never grew (every day was transferred) + one final undecided day
-    check('…but the base never grew (every day was transferred, not folded): new (post-forfeit) principal + one final undecided day', abs((float) $orderA2->matured_balance - (float) $expectA2) < 0.01, json_encode($orderA2));
+
+    // member-requested: every cycle-2 trading day's interest also has that SAME order's cycle-1 matching
+    // trading day's interest subtracted from it (floored at 0). Checked row by row against each day's REAL
+    // recorded opening (rather than a separately re-simulated trajectory) because accrueOrder() computes a
+    // whole batch of catch-up days off the SAME un-folded base before any decideInterest() call folds them
+    // in (the existing "it does NOT auto-fold" behaviour, unrelated to this feature) — so the day-to-day base
+    // isn't simply "yesterday's base plus yesterday's adjusted interest" whenever two days land in one batch.
+    $checkCycleDaySubtraction = function (int $orderId) {
+        $rows = DB::table('compound_ledger')->where('order_id', $orderId)->where('cycle', 2)->orderBy('cycle_day')->get();
+        foreach ($rows as $row) {
+            $cycle1Interest = DB::table('compound_ledger')->where('order_id', $orderId)->where('cycle', 1)->where('cycle_day', $row->cycle_day)->value('interest');
+            $raw = Money::pct($row->opening, 5);
+            $expected = Money::cmp($raw, $cycle1Interest) > 0 ? Money::sub($raw, $cycle1Interest) : '0.00';
+            if (Money::cmp($row->interest, $expected) !== 0) return "cycle_day {$row->cycle_day}: opening {$row->opening}, got {$row->interest}, expected {$expected} (raw {$raw} - cycle1 {$cycle1Interest})";
+        }
+        return $rows->count() === 25 ? null : 'expected 25 cycle-2 rows, got ' . $rows->count();
+    };
+    $mismatchA = $checkCycleDaySubtraction($orderA->id);
+    check('member A (transfer every day): every cycle-2 day\'s interest = that day\'s real opening × 5%, minus cycle 1\'s matching day', $mismatchA === null, (string) $mismatchA);
 
     $orderB2 = DB::table('orders')->where('id', $orderB->id)->first();
-    $expectB2 = $rcB['principal'] * (1.05 ** 25);   // folding every day on the post-forfeit ~$125 base
-    check('member B keeps compounding by folding every day: ~$125 x 1.05^25', $orderB2->status === 'matured' && abs((float) $orderB2->matured_balance - $expectB2) <= 5, json_encode($orderB2));
+    eq('member B\'s second cycle matures too', $orderB2->status, 'matured');
+    $mismatchB = $checkCycleDaySubtraction($orderB->id);
+    check('member B (compound every day): every cycle-2 day\'s interest = that day\'s real opening × 5%, minus cycle 1\'s matching day', $mismatchB === null, (string) $mismatchB);
     eq('member B has still earned no cash', Money::r(User::find($CB->id)->wallet), '0.00');
 
     // a SECOND re-compound (cycle 2 -> cycle 3) on the same order forfeits nothing more — only the very first

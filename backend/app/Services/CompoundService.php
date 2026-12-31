@@ -26,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  * FIRST time an order is re-compounded, the original purchase amount is forfeited rather than carried into
  * cycle 2 — only the growth above it becomes cycle 2's principal — so the same principal doesn't keep
  * compounding cycle after cycle; later re-compounds (cycle 3, 4, ...) carry their full matured total forward.
+ * On top of that, every cycle after the first has each trading day's interest reduced by whatever that SAME
+ * order's previous cycle earned on its own equivalent trading day (day 1 vs. day 1, day 2 vs. day 2, ...,
+ * floored at zero) — see orders.cycle / compound_ledger.cycle+cycle_day and accrueOrder() below.
  * A still-running order cannot be withdrawn early at all; see withdrawOrder() for why.
  * Saturday and Sunday are not trading days: no interest, and the lot does not age.
  * The purchase day itself is trading day 1 (if it's a trading day) — released at the admin's configured
@@ -114,13 +117,26 @@ class CompoundService
             $maturedTotal = '0.00';
             $day = Carbon::parse($o->compound_through, $tz);
             $end = Carbon::parse($today, $tz);
+            $cycle = (int) $o->cycle;
+            $cycleDay = (int) $o->paid_days;   // trading days already processed THIS cycle (0 right after a re-compound)
 
             while ($day->lt($end) && ($maxDays === null || $processed < $maxDays)) {
                 $day = $day->copy()->addDay();
                 $ds = $day->toDateString();
                 if (! Market::isTradingDay($day->copy()->setTime(12, 0))) continue;   // weekend: no interest, the lot does not age
 
-                $interest = Money::pct($amount, $rate);
+                $rawInterest = Money::pct($amount, $rate);
+                $cycleDay++;
+                $interest = $rawInterest;
+                if ($cycle > 1) {
+                    // member-requested: a later cycle's day N interest has the SAME order's previous cycle's
+                    // day N interest subtracted from it, trading-day-index to trading-day-index (not calendar
+                    // date to date, since weekends/cycle lengths don't line up the same way across cycles)
+                    $priorInterest = DB::table('compound_ledger')->where('order_id', $orderId)->where('cycle', $cycle - 1)->where('cycle_day', $cycleDay)->value('interest');
+                    if ($priorInterest !== null) {
+                        $interest = Money::cmp($rawInterest, $priorInterest) > 0 ? Money::sub($rawInterest, $priorInterest) : '0.00';
+                    }
+                }
                 $pending = Money::add($pending, $interest);
                 $daysLeft--;
                 DB::table('orders')->where('id', $orderId)->increment('paid_days');
@@ -134,7 +150,7 @@ class CompoundService
                     $expiring = $maturedTotal;
                 }
                 DB::table('compound_ledger')->insertOrIgnore([
-                    'user_id' => $o->user_id, 'order_id' => $orderId, 'day' => $ds, 'mode' => 'pending',
+                    'user_id' => $o->user_id, 'order_id' => $orderId, 'day' => $ds, 'cycle' => $cycle, 'cycle_day' => $cycleDay, 'mode' => 'pending',
                     'opening' => $amount, 'interest' => $interest, 'expiring' => $expiring, 'closing' => $matured ? '0.00' : $amount,
                 ]);
                 if ($matured) break;   // this order is done — nothing more to walk for it
@@ -266,6 +282,7 @@ class CompoundService
                 'status' => 'running', 'matured_balance' => null, 'pending_interest' => '0.00', 'pct' => $s['roiPct'], 'days' => $cycle, 'paid_days' => 0,
                 'compound_through' => Carbon::parse($today)->subDay()->toDateString(),
                 'principal_forfeited' => true,
+                'cycle' => ((int) $o->cycle) + 1,   // so accrueOrder() compares this cycle's day N against THIS cycle's own day N, one cycle back
             ]);
 
             Snapshot::forget($userId);
