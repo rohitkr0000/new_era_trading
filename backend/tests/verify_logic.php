@@ -545,39 +545,69 @@ try {
     $orderA2 = DB::table('orders')->where('id', $orderA->id)->first();
     eq('the second cycle matures too, right on schedule', $orderA2->status, 'matured');
 
-    // member-requested: every cycle-2 trading day's interest also has that SAME order's cycle-1 matching
-    // trading day's interest subtracted from it (floored at 0). Checked row by row against each day's REAL
-    // recorded opening (rather than a separately re-simulated trajectory) because accrueOrder() computes a
-    // whole batch of catch-up days off the SAME un-folded base before any decideInterest() call folds them
-    // in (the existing "it does NOT auto-fold" behaviour, unrelated to this feature) — so the day-to-day base
-    // isn't simply "yesterday's base plus yesterday's adjusted interest" whenever two days land in one batch.
-    $checkCycleDaySubtraction = function (int $orderId) {
+    // member-requested: every cycle-2+ trading day's OWN interest is always the full, un-reduced raw 5% of
+    // that day's real opening balance (the member always gets/keeps the full amount transferred or folded) —
+    // it is the BASE ITSELF that quietly erodes, day by day, by the SAME order's cycle-1 matching trading
+    // day's (raw) interest, regardless of whether that day ends up transferred or compounded. The per-day
+    // erosion is checked directly against each row's own opening. The overall effect on the cycle's final
+    // matured total is checked as a conservation identity (principal − total erosion + whatever interest ends
+    // up carried forward) rather than a rigid day-by-day trajectory, because accrueOrder() may batch 2+
+    // catch-up days off the SAME base before any decideInterest() call folds/credits them (the existing "it
+    // does NOT auto-fold" behaviour, unrelated to this feature) — exactly when that fold happens is a
+    // scheduling detail, not something this test should pin down.
+    $checkCycleErosion = function (int $orderId, string $action) {
         $rows = DB::table('compound_ledger')->where('order_id', $orderId)->where('cycle', 2)->orderBy('cycle_day')->get();
+        if ($rows->count() !== 25) return 'expected 25 cycle-2 rows, got ' . $rows->count();
+        $totalErosion = '0.00';
+        $totalInterest = '0.00';
+        $neverFoldedInterest = '0.00';   // interest still sitting as 'pending' when the cycle matured (never transferred/folded)
         foreach ($rows as $row) {
+            $rawExpected = Money::pct($row->opening, 5);
+            if (Money::cmp($row->interest, $rawExpected) !== 0) return "cycle_day {$row->cycle_day}: interest {$row->interest} is not the full raw 5% of opening {$row->opening} (expected {$rawExpected})";
+
             $cycle1Interest = DB::table('compound_ledger')->where('order_id', $orderId)->where('cycle', 1)->where('cycle_day', $row->cycle_day)->value('interest');
-            $raw = Money::pct($row->opening, 5);
-            $expected = Money::cmp($raw, $cycle1Interest) > 0 ? Money::sub($raw, $cycle1Interest) : '0.00';
-            if (Money::cmp($row->interest, $expected) !== 0) return "cycle_day {$row->cycle_day}: opening {$row->opening}, got {$row->interest}, expected {$expected} (raw {$raw} - cycle1 {$cycle1Interest})";
+            $erosion = Money::cmp($cycle1Interest, $row->opening) > 0 ? $row->opening : $cycle1Interest;
+            $totalErosion = Money::add($totalErosion, $erosion);
+            $totalInterest = Money::add($totalInterest, $row->interest);
+            if ($row->mode === 'pending') $neverFoldedInterest = Money::add($neverFoldedInterest, $row->interest);
         }
-        return $rows->count() === 25 ? null : 'expected 25 cycle-2 rows, got ' . $rows->count();
+        // "transfer": only interest that never got a chance to transfer (swept in at maturity) ends up in the
+        // matured total — everything else already left for the wallet, never touching the base.
+        // "compound": every single day's interest ends up folded into the base sooner or later (if not via an
+        // explicit decide(), then via the maturity sweep) — so ALL of it carries forward.
+        $carried = $action === 'compound' ? $totalInterest : $neverFoldedInterest;
+        $startingPrincipal = $rows->first()->opening;
+        $expected = Money::add(Money::sub($startingPrincipal, $totalErosion), $carried);
+        $maturedBalance = DB::table('orders')->where('id', $orderId)->value('matured_balance');
+        if (Money::cmp($maturedBalance, $expected) !== 0) return "matured_balance {$maturedBalance}, expected {$expected} (principal {$startingPrincipal} minus total erosion {$totalErosion} plus carried interest {$carried})";
+        return null;
     };
-    $mismatchA = $checkCycleDaySubtraction($orderA->id);
-    check('member A (transfer every day): every cycle-2 day\'s interest = that day\'s real opening × 5%, minus cycle 1\'s matching day', $mismatchA === null, (string) $mismatchA);
+    $mismatchA = $checkCycleErosion($orderA->id, 'transfer');
+    check('member A (transfer every day): base erodes by cycle-1\'s matching day every day; interest stays the full raw amount; transferred interest never folds back into the base', $mismatchA === null, (string) $mismatchA);
 
     $orderB2 = DB::table('orders')->where('id', $orderB->id)->first();
     eq('member B\'s second cycle matures too', $orderB2->status, 'matured');
-    $mismatchB = $checkCycleDaySubtraction($orderB->id);
-    check('member B (compound every day): every cycle-2 day\'s interest = that day\'s real opening × 5%, minus cycle 1\'s matching day', $mismatchB === null, (string) $mismatchB);
+    $mismatchB = $checkCycleErosion($orderB->id, 'compound');
+    check('member B (compound every day): base erodes by cycle-1\'s matching day AND grows by that day\'s full raw interest', $mismatchB === null, (string) $mismatchB);
     eq('member B has still earned no cash', Money::r(User::find($CB->id)->wallet), '0.00');
 
+    // member A's transfer-every-day cycle 2 erodes its base by cycle-1's matching-day interest every single day
+    // — with this member's specific numbers, that erosion exactly exhausts the $125.75 carried principal by day
+    // 24, so day 25's own interest (5% of a now-zero base) is $0.00 too: matured_balance lands on a genuine $0.00,
+    // and re-compounding a $0 order is correctly refused, same as it would be for any other empty order.
+    eq('member A\'s transfer-every-day cycle eroded its base all the way to $0.00', Money::r($orderA2->matured_balance), '0.00');
+    throws('a matured order with nothing left ($0.00) cannot be re-compounded', fn () => $comp->recompound($CA->id, $orderA->id), 'Nothing to re-compound');
+
     // a SECOND re-compound (cycle 2 -> cycle 3) on the same order forfeits nothing more — only the very first
-    // re-compound on an order ever forfeits the original principal (principal_forfeited is already true by now)
-    $forfeitCountBefore = DB::table('deductions')->where('user_id', $CA->id)->where('type', 'recompound_forfeit')->count();
-    $rc2 = $comp->recompound($CA->id, $orderA->id);
-    eq('a second re-compound forfeits nothing — only the first one ever does', DB::table('deductions')->where('user_id', $CA->id)->where('type', 'recompound_forfeit')->count(), $forfeitCountBefore);
-    check('…the FULL matured total carries into cycle 3, nothing held back', abs($rc2['principal'] - (float) $orderA2->matured_balance) < 0.01, json_encode($rc2));
-    eq('…orders.amount is still the original $100 — never touched by any re-compound', Money::r(DB::table('orders')->where('id', $orderA->id)->value('amount')), '100.00');
-    eq('…and principal_forfeited stays true', (bool) DB::table('orders')->where('id', $orderA->id)->value('principal_forfeited'), true);
+    // re-compound on an order ever forfeits the original principal (principal_forfeited is already true by now).
+    // Member B's compound-every-day cycle 2 keeps growing (its raw interest, off a growing base, always exceeds
+    // cycle-1's flat $5.00/day erosion), so it is the one used here to check the full-carry-forward behaviour.
+    $forfeitCountBefore = DB::table('deductions')->where('user_id', $CB->id)->where('type', 'recompound_forfeit')->count();
+    $rc2 = $comp->recompound($CB->id, $orderB->id);
+    eq('a second re-compound forfeits nothing — only the first one ever does', DB::table('deductions')->where('user_id', $CB->id)->where('type', 'recompound_forfeit')->count(), $forfeitCountBefore);
+    check('…the FULL matured total carries into cycle 3, nothing held back', abs($rc2['principal'] - (float) $orderB2->matured_balance) < 0.01, json_encode($rc2));
+    eq('…orders.amount is still the original $100 — never touched by any re-compound', Money::r(DB::table('orders')->where('id', $orderB->id)->value('amount')), '100.00');
+    eq('…and principal_forfeited stays true', (bool) DB::table('orders')->where('id', $orderB->id)->value('principal_forfeited'), true);
 
     // member C: $10 package, folded every trading day (replicating always-compound growth) -> matures ~$33.86;
     // withdrawal is refused even once matured — a matured compounding package can only ever be re-compounded

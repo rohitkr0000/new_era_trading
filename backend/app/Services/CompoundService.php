@@ -28,10 +28,12 @@ use Illuminate\Support\Facades\DB;
  * running, day by day, before it ever matures. The FIRST time an order is re-compounded, the original purchase
  * amount is forfeited rather than carried into cycle 2 — only the growth above it becomes cycle 2's principal —
  * so the same principal doesn't keep compounding cycle after cycle; later re-compounds (cycle 3, 4, ...) carry
- * their full matured total forward. On top of that, every cycle after the first has each trading day's interest
- * reduced by whatever that SAME order's previous cycle earned on its own equivalent trading day (day 1 vs. day
- * 1, day 2 vs. day 2, ..., floored at zero) — see orders.cycle / compound_ledger.cycle+cycle_day and
- * accrueOrder() below.
+ * their full matured total forward. On top of that, every cycle after the first has its base quietly erode, day
+ * by day, by whatever that SAME order's previous cycle earned (its raw, un-reduced interest) on its own
+ * equivalent trading day (day 1 vs. day 1, day 2 vs. day 2, ..., floored so the base never goes negative) — this
+ * happens every day regardless of that day's transfer/compound choice; the member always gets/keeps the FULL raw
+ * interest for the day itself, it is only the underlying base that shrinks beneath it — see orders.cycle /
+ * compound_ledger.cycle+cycle_day and accrueOrder() below.
  * A still-running order cannot be withdrawn early at all either — see withdrawOrder() for why.
  * Saturday and Sunday are not trading days: no interest, and the lot does not age.
  * The purchase day itself is trading day 1 (if it's a trading day) — released at the admin's configured
@@ -127,16 +129,19 @@ class CompoundService
                 $ds = $day->toDateString();
                 if (! Market::isTradingDay($day->copy()->setTime(12, 0))) continue;   // weekend: no interest, the lot does not age
 
-                $rawInterest = Money::pct($amount, $rate);
+                $dayOpening = $amount;
+                $interest = Money::pct($dayOpening, $rate);   // always the full, un-reduced raw interest for the day
                 $cycleDay++;
-                $interest = $rawInterest;
                 if ($cycle > 1) {
-                    // member-requested: a later cycle's day N interest has the SAME order's previous cycle's
-                    // day N interest subtracted from it, trading-day-index to trading-day-index (not calendar
-                    // date to date, since weekends/cycle lengths don't line up the same way across cycles)
+                    // member-requested: a later cycle's base quietly erodes, day by day, by the SAME order's
+                    // previous cycle's raw interest on its own equivalent trading day (day N vs. day N, not
+                    // calendar date to date, since weekends/cycle lengths don't line up the same way across
+                    // cycles) — this happens regardless of whether that day ends up transferred or compounded;
+                    // floored so the base never goes negative if the erosion would otherwise exceed it.
                     $priorInterest = DB::table('compound_ledger')->where('order_id', $orderId)->where('cycle', $cycle - 1)->where('cycle_day', $cycleDay)->value('interest');
                     if ($priorInterest !== null) {
-                        $interest = Money::cmp($rawInterest, $priorInterest) > 0 ? Money::sub($rawInterest, $priorInterest) : '0.00';
+                        $erosion = Money::cmp($priorInterest, $amount) > 0 ? $amount : $priorInterest;
+                        $amount = Money::sub($amount, $erosion);
                     }
                 }
                 $pending = Money::add($pending, $interest);
@@ -153,12 +158,12 @@ class CompoundService
                 }
                 DB::table('compound_ledger')->insertOrIgnore([
                     'user_id' => $o->user_id, 'order_id' => $orderId, 'day' => $ds, 'cycle' => $cycle, 'cycle_day' => $cycleDay, 'mode' => 'pending',
-                    'opening' => $amount, 'interest' => $interest, 'expiring' => $expiring, 'closing' => $matured ? '0.00' : $amount,
+                    'opening' => $dayOpening, 'interest' => $interest, 'expiring' => $expiring, 'closing' => $matured ? '0.00' : $amount,
                 ]);
                 if ($matured) break;   // this order is done — nothing more to walk for it
             }
 
-            DB::table('compound_lots')->where('id', $lot->id)->update(['days_left' => max(0, $daysLeft)]);
+            DB::table('compound_lots')->where('id', $lot->id)->update(['days_left' => max(0, $daysLeft), 'amount' => $amount]);
             if ($matured) {
                 DB::table('orders')->where('id', $orderId)->update(['status' => 'matured', 'matured_balance' => $maturedTotal, 'pending_interest' => '0.00', 'compound_through' => $day->toDateString()]);
             } else {
@@ -202,13 +207,16 @@ class CompoundService
             // the daily schedule shown to the member otherwise keeps showing these days as still "pending"
             // forever, with closing == opening even once "compound" has in fact grown the base — resolve the
             // day(s) this decision covers: label them with what actually happened, and for "compound", reflect
-            // the fold on the most recent of them (the moment the base actually grew).
+            // the fold on the most recent of them (the moment the base actually grew). Use $lot->amount (the
+            // base as accrueOrder last left it — already net of any cycle-2+ erosion across however many days
+            // got batched together) rather than that row's own "opening", which only reflects ONE day's base
+            // and would under-count the erosion from any earlier days in the same undecided batch.
             $pending = DB::table('compound_ledger')->where('order_id', $orderId)->where('mode', 'pending')->orderBy('day')->get();
             if ($pending->isNotEmpty()) {
                 DB::table('compound_ledger')->where('order_id', $orderId)->where('mode', 'pending')->update(['mode' => $action]);
                 if ($action === 'compound') {
                     $last = $pending->last();
-                    DB::table('compound_ledger')->where('id', $last->id)->update(['closing' => Money::add($last->opening, $amount)]);
+                    DB::table('compound_ledger')->where('id', $last->id)->update(['closing' => Money::add($lot->amount, $amount)]);
                 }
             }
 
