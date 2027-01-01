@@ -580,7 +580,7 @@ try {
     eq('…and principal_forfeited stays true', (bool) DB::table('orders')->where('id', $orderA->id)->value('principal_forfeited'), true);
 
     // member C: $10 package, folded every trading day (replicating always-compound growth) -> matures ~$33.86;
-    // withdrawing it shows the cap still only trims the GROWTH, never the principal
+    // withdrawal is refused even once matured — a matured compounding package can only ever be re-compounded
     $cWeek = Carbon::parse($MON)->addWeeks(20);
     at($cWeek->format('Y-m-d') . ' 06:30:00');
     $CC = $mk('cmpc', null, null);
@@ -589,32 +589,28 @@ try {
     $runAndDecide($cWeek->copy()->addDay()->toDateString(), $cWeek->copy()->addDays(40)->toDateString(), [[$CC->id, $orderC->id, 'compound']]);
     $orderC = DB::table('orders')->where('id', $orderC->id)->first();
     check('member C: $10 compounded 25 days -> ~$33.86 (10 x 1.05^25)', $orderC->status === 'matured' && abs((float) $orderC->matured_balance - 33.86) <= 0.3, json_encode($orderC));
-    $wdC = $comp->withdrawOrder($CC->id, $orderC->id);
-    check('growth beyond the $10 principal (~$23.86) is trimmed to the 2X cap ($20)', abs($wdC['growthCredited'] - 20.0) < 0.01, json_encode($wdC));
-    eq('no "principalReturned" key — the principal is never paid out', array_key_exists('principalReturned', $wdC), false);
-    eq('wallet = capped growth only = $20.00 — the $10 principal was NOT paid out', Money::r(User::find($CC->id)->fresh()->wallet), '20.00');
-    eq('income (capped) total sits exactly at the $20 cap', $plan->incomeTotal($CC->id), '20.00');
-    eq('the order is closed after withdrawal', DB::table('orders')->where('id', $orderC->id)->value('status'), 'closed');
-    throws('withdrawing an already-closed package is refused', fn () => $comp->withdrawOrder($CC->id, $orderC->id), 'already been withdrawn');
+    throws('withdrawing a matured package is refused — only re-compounding is allowed', fn () => $comp->withdrawOrder($CC->id, $orderC->id), 'no longer be withdrawn');
+    eq('the refused withdrawal did not close or touch the order', DB::table('orders')->where('id', $orderC->id)->value('status'), 'matured');
+    eq('wallet is untouched — nothing was ever paid out', Money::r(User::find($CC->id)->fresh()->wallet), '0.00');
 
-    section('Compounding — there is no early withdrawal at all: a running order can only be withdrawn once it matures');
+    section('Compounding — withdrawal is refused unconditionally: running or matured, a compounding package can never be cashed out, only re-compounded');
     $earlyMon = Carbon::parse($MON)->addWeeks(40);
     at($earlyMon->format('Y-m-d') . ' 06:30:00');
     $CE = $mk('cmpe', null, null);
     $plan->invest($CE->id, 100, 'Compounding');
     $orderE0 = DB::table('orders')->where('user_id', $CE->id)->where('option', 'Compounding')->first();
-    throws('withdrawing a brand-new running order is refused', fn () => $comp->withdrawOrder($CE->id, $orderE0->id), 'only be withdrawn once its');
+    throws('withdrawing a brand-new running order is refused', fn () => $comp->withdrawOrder($CE->id, $orderE0->id), 'no longer be withdrawn');
     $comp->accrue();                                            // same day, right away — day 1 is the purchase day itself: $100 -> pending $5
     $orderE = DB::table('orders')->where('user_id', $CE->id)->where('option', 'Compounding')->first();
     check('still running after day 1', $orderE->status === 'running', $orderE->status);
-    throws('still refused even after growth has accrued — early withdrawal does not exist, regardless of growth', fn () => $comp->withdrawOrder($CE->id, $orderE->id), 'only be withdrawn once its');
+    throws('still refused even after growth has accrued', fn () => $comp->withdrawOrder($CE->id, $orderE->id), 'no longer be withdrawn');
     eq('the refused withdrawal did not close or touch the order', DB::table('orders')->where('id', $orderE->id)->value('status'), 'running');
     throws('a package cannot be re-compounded unless it has matured', fn () => $comp->recompound($CE->id, $orderE->id), 'not ready to re-compound');
     $runDays($earlyMon->copy()->addDay()->toDateString(), $earlyMon->copy()->addDays(40)->toDateString());   // run the rest of the way to maturity
     $orderE = DB::table('orders')->where('id', $orderE->id)->first();
     eq('it matures normally', $orderE->status, 'matured');
-    $wdE = $comp->withdrawOrder($CE->id, $orderE->id);
-    check('withdrawal works fine once matured', $wdE['growthCredited'] > 0, json_encode($wdE));
+    throws('withdrawal is refused even once matured — re-compounding is the only way forward', fn () => $comp->withdrawOrder($CE->id, $orderE->id), 'no longer be withdrawn');
+    eq('the refused withdrawal did not close or touch the matured order', DB::table('orders')->where('id', $orderE->id)->value('status'), 'matured');
 
     section('A second compounding package starts same-day too, even while an older one\'s clock is already ahead');
     at($earlyMon->format('Y-m-d') . ' 06:30:00');

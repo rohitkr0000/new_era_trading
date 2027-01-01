@@ -155,14 +155,12 @@
               '<a class="mbtn gold" href="#/wallet/purchase">' + M.icon('package') + 'Buy a compounding package</a>' : '') +
           '<div class="m-alert" hidden id="cmErr"></div>' +
           '<p class="m-muted" style="font-size:.82rem;margin-bottom:0">Each day\'s interest sits aside, undecided, for every package below — pick anytime whether to <b>transfer</b> it to your income wallet or <b>keep compounding</b> it into that package\'s own balance. ' +
-            'Each package earns ' + cycle + ' trading days, then it matures — at that point you choose to withdraw it or start a new ' + cycle +
-            '-day cycle on it. There is no early withdrawal — a package can only be withdrawn once its full ' + cycle + '-day cycle is complete. No interest on Saturday and Sunday.</p>', { icon: 'trend' }) +
+            'Each package earns ' + cycle + ' trading days, then it matures — at that point it starts a new ' + cycle +
+            '-day cycle automatically when you re-compound it. Once a package matures it can only be re-compounded, never withdrawn. No interest on Saturday and Sunday.</p>', { icon: 'trend' }) +
         M.card('Your compounding packages', packages.length ? '<ul class="m-kv" id="cmPkgs">' + packages.map(function (p) {
           var st = STAT[p.status] || ['—', 'muted'];
           var actions = '';
-          var pBaseline = p.principalForfeited ? 0 : p.amount;
-          if (p.status === 'matured') actions = (p.value > pBaseline ? '<button class="mbtn gold sm" data-wd="' + p.orderId + '">' + M.icon('coins') + 'Withdraw</button>' : '') +
-            '<button class="mbtn line sm" data-rc="' + p.orderId + '">' + M.icon('trend') + 'Re-compound</button>';
+          if (p.status === 'matured') actions = '<button class="mbtn line sm" data-rc="' + p.orderId + '">' + M.icon('trend') + 'Re-compound</button>';
           var interestRow = p.status === 'running' ? '<div class="m-pkg-interest">' +
             '<span class="m-muted" style="font-size:.82rem">Interest earned, not yet decided <b class="pos">+' + M.money(p.pendingInterest) + '</b></span>' +
             (p.pendingInterest > 0 ? '<div class="m-pkg-actions"><button class="mbtn gold sm" data-xfer="' + p.orderId + '">' + M.icon('coins') + 'Transfer to income wallet</button>' +
@@ -190,26 +188,6 @@
             return Store.decideCompoundInterest(orderId, action, pin).then(function (r) {
               if (!r.ok) return M.alert(al, r.error);
               M.toast(action === 'transfer' ? 'Transferred ' + M.money(r.amount) + ' to your income wallet' : 'Added ' + M.money(r.amount) + ' to the package balance');
-              ctx.refresh();
-            });
-          });
-        };
-      });
-      el.querySelectorAll('[data-wd]').forEach(function (b) {
-        b.onclick = function () {
-          var orderId = b.dataset.wd, pkg = packages.filter(function (p) { return String(p.orderId) === orderId; })[0];
-          var baseline = pkg ? (pkg.principalForfeited ? 0 : pkg.amount) : 0;
-          var growth = pkg ? Math.max(0, pkg.value - baseline) : 0;
-          var msg = pkg && pkg.principalForfeited
-            ? '<p>You will receive <b>' + M.money(growth) + '</b> in your income wallet — your original ' + M.money(pkg.amount) + ' investment was already forfeited on an earlier re-compound, so the entire matured total is growth.</p>'
-            : '<p>You will receive <b>' + M.money(growth) + '</b> in your income wallet — the growth above your original ' + M.money(pkg ? pkg.amount : 0) + ' investment; the principal itself is not paid out.</p>';
-          M.confirm('Withdraw this package', msg, 'Withdraw').then(function (ok) {
-            return ok ? M.askPin(ctx.me.id) : null;
-          }).then(function (pin) {
-            if (!pin) return null;
-            return Store.withdrawCompoundOrder(orderId, pin).then(function (r) {
-              if (!r.ok) return M.toast(r.error, 'err');
-              M.toast('Withdrawn ' + M.money(r.growthCredited) + ' to your income wallet');
               ctx.refresh();
             });
           });

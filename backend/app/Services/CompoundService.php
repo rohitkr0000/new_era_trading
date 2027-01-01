@@ -21,15 +21,18 @@ use Illuminate\Support\Facades\DB;
  *       → $100 kept compounding every day: 105, 110.25, 115.76 … after 25 days 338.64
  * On day 25 the order's principal finishes its cycle. Instead of letting its value expire (vanish), the whole
  * order FREEZES ("matured"): its current total (the principal lot, plus any pending_interest never decided on)
- * is parked in orders.matured_balance and it earns nothing further, until the member either withdraws it
- * (withdrawOrder) or starts a brand-new 25-day cycle on it (recompound) — see those two methods below. The
- * FIRST time an order is re-compounded, the original purchase amount is forfeited rather than carried into
- * cycle 2 — only the growth above it becomes cycle 2's principal — so the same principal doesn't keep
- * compounding cycle after cycle; later re-compounds (cycle 3, 4, ...) carry their full matured total forward.
- * On top of that, every cycle after the first has each trading day's interest reduced by whatever that SAME
- * order's previous cycle earned on its own equivalent trading day (day 1 vs. day 1, day 2 vs. day 2, ...,
- * floored at zero) — see orders.cycle / compound_ledger.cycle+cycle_day and accrueOrder() below.
- * A still-running order cannot be withdrawn early at all; see withdrawOrder() for why.
+ * is parked in orders.matured_balance and it earns nothing further, until the member starts a brand-new 25-day
+ * cycle on it (recompound) — see that method below. A matured order can NEVER be cashed out (withdrawOrder()
+ * always refuses) — re-compounding forever is the only path forward; the member's only way to actually realise
+ * cash from a compounding package is decideInterest("transfer") on its daily pending_interest while it's still
+ * running, day by day, before it ever matures. The FIRST time an order is re-compounded, the original purchase
+ * amount is forfeited rather than carried into cycle 2 — only the growth above it becomes cycle 2's principal —
+ * so the same principal doesn't keep compounding cycle after cycle; later re-compounds (cycle 3, 4, ...) carry
+ * their full matured total forward. On top of that, every cycle after the first has each trading day's interest
+ * reduced by whatever that SAME order's previous cycle earned on its own equivalent trading day (day 1 vs. day
+ * 1, day 2 vs. day 2, ..., floored at zero) — see orders.cycle / compound_ledger.cycle+cycle_day and
+ * accrueOrder() below.
+ * A still-running order cannot be withdrawn early at all either — see withdrawOrder() for why.
  * Saturday and Sunday are not trading days: no interest, and the lot does not age.
  * The purchase day itself is trading day 1 (if it's a trading day) — released at the admin's configured
  * roiCreditHour, the same moment as every other day, not the day after. Every order tracks this on its own
@@ -37,9 +40,8 @@ use Illuminate\Support\Facades\DB;
  * see openLot()'s compound_through initialisation and accrueOrder() below.
  *
  * Pending interest is a balance on paper. It is not realised income until it is paid out — via decideInterest()
- * "transfer", or via withdrawOrder() — so only paid-out interest is trimmed to the earning cap. withdrawOrder()
- * never pays out the principal itself: only the growth above the original purchase amount is credited (as
- * capped "roi").
+ * "transfer" — so only paid-out interest is trimmed to the earning cap. Interest left undecided (or folded via
+ * "compound") only ever grows the package further; it can no longer be turned into cash at all once matured.
  *
  * The job is idempotent (compound_ledger is unique per order and day) and catches up on days a stopped server missed.
  */
@@ -216,34 +218,14 @@ class CompoundService
     }
 
     /**
-     * Member-initiated: cash out one compounding order's frozen total, once it has matured (its full cycle is
-     * done). Early withdrawal — while still "running" — is not available at all, for any order: a member
-     * repeatedly choosing "keep compounding" could otherwise grow the base well past the original purchase
-     * amount, then cash out for that growth while forfeiting only the (comparatively small) original principal.
-     * The original principal is NEVER paid out to the member (it is forfeited); only the growth above it is
-     * "roi" income (capped) — UNLESS recompound() already forfeited that principal on an earlier cycle, in
-     * which case it is gone already and the ENTIRE matured total here is growth (see principal_forfeited).
+     * Cashing out a compounding order is no longer available at all — neither early (while still "running",
+     * as before) nor once matured (member-requested: a matured package can only ever be re-compounded, never
+     * withdrawn — see recompound()). Kept as a method, rather than removed, so the existing route keeps
+     * returning this clear, stable refusal instead of a broken endpoint.
      */
     public function withdrawOrder(int $userId, int $orderId): array
     {
-        return DB::transaction(function () use ($userId, $orderId) {
-            $o = DB::table('orders')->where('id', $orderId)->where('user_id', $userId)->lockForUpdate()->first();
-            if (! $o || $o->option !== 'Compounding') throw new PlanException('Compounding package not found.');
-            if ($o->status === 'closed') throw new PlanException('This package has already been withdrawn.');
-            if ($o->status !== 'matured') throw new PlanException('This package can only be withdrawn once its ' . $o->days . '-day cycle fully matures — early withdrawal is not available.');
-
-            $value = $o->matured_balance;   // pending_interest was already swept into matured_balance at maturity time
-            $baseline = $o->principal_forfeited ? '0.00' : $o->amount;
-            $growth = Money::cmp($value, $baseline) > 0 ? Money::sub($value, $baseline) : '0.00';
-            if (! Money::pos($growth)) throw new PlanException('Nothing to withdraw yet — only the growth above your original ' . Money::r($baseline) . ' investment can be withdrawn; the principal itself is not paid out.');
-
-            DB::table('orders')->where('id', $orderId)->update(['status' => 'closed', 'matured_balance' => null, 'pending_interest' => '0.00']);
-
-            $credited = $this->plan->credit($userId, 'roi', $growth, 'Compounding growth withdrawn · ' . $o->ref, null, null, $orderId);
-
-            Snapshot::forget($userId);
-            return ['orderId' => $orderId, 'value' => $value, 'growthCredited' => $credited];
-        });
+        throw new PlanException('Compounding packages can no longer be withdrawn — once a package matures, re-compounding it is the only way forward.');
     }
 
     /**
