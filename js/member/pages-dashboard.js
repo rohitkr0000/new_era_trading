@@ -14,6 +14,7 @@
       var orders = Store.ordersOf(me.id);
       var compounding = orders.filter(function (o) { return o.option === 'Compounding'; }).reduce(function (s, o) { return s + o.amount; }, 0);
       var runningPkgs = (Store.compound().packages || []).filter(function (pkg) { return pkg.status === 'running'; });
+      var maturedPkgs = (Store.compound().packages || []).filter(function (pkg) { return pkg.status === 'matured'; });
       var pendingInterest = runningPkgs.reduce(function (s, pkg) { return s + (pkg.pendingInterest || 0); }, 0);
       var credited = Store.walletTxOf(me.id).filter(function (w) { return w.amount > 0; }).reduce(function (s, w) { return s + w.amount; }, 0);
       var link = UI.referralLink(me.code, ctx.base);
@@ -78,6 +79,12 @@
             '</li>';
         }).join('') + '</ul>', { cls: 'b-12', icon: 'trend', actions: '<a class="mbtn line sm" href="#/wallet/compounding">Manage all</a>' }) : '') +
 
+        // ---- compounding: matured packages, ready to re-compound (re-compound is the only way forward once matured)
+        (maturedPkgs.length ? M.card('Compounding — matured, ready to re-compound', '<ul class="m-kv" id="dMaturedPkgs">' + maturedPkgs.map(function (p) {
+          return '<li style="flex-wrap:wrap"><span><code>' + M.esc(p.ref) + '</code> <small class="m-muted">' + M.badge('Ready to decide', 'ok') + '</small></span><b>' + M.money(p.value) + '</b>' +
+            '<div class="m-pkg-actions"><button class="mbtn line sm" data-drc="' + p.orderId + '">' + M.icon('trend') + 'Re-compound</button></div></li>';
+        }).join('') + '</ul>', { cls: 'b-12', icon: 'trend', actions: '<a class="mbtn line sm" href="#/wallet/compounding">Manage all</a>' }) : '') +
+
         // ---- charts
         M.card('Earnings — last 14 days', '<div class="m-chart" id="dArea"></div>', { cls: 'b-8', icon: 'trend', sub: 'All income types combined', actions: '<a class="mbtn line sm" href="#/income/statement">Statement</a>' }) +
         M.card('Income mix', '<div class="m-mix"><div id="dDonut"></div><ul class="m-legend" id="dLegend"></ul></div>', { cls: 'b-4', icon: 'percent' }) +
@@ -140,6 +147,27 @@
             return Store.decideCompoundInterest(orderId, action, pin).then(function (r) {
               if (!r.ok) return M.toast(r.error, 'err');
               M.toast(action === 'transfer' ? 'Transferred ' + M.money(r.amount) + ' to your income wallet' : 'Added ' + M.money(r.amount) + ' to the package balance');
+              ctx.refresh();
+            });
+          });
+        };
+      });
+      el.querySelectorAll('[data-drc]').forEach(function (b) {
+        b.onclick = function () {
+          var orderId = b.dataset.drc, pkg = maturedPkgs.filter(function (p) { return String(p.orderId) === orderId; })[0];
+          var cycle = S.roiDays || 25;
+          var forfeits = !!(pkg && !pkg.principalForfeited);
+          var newPrincipal = pkg ? Math.max(0, pkg.value - (forfeits ? pkg.amount : 0)) : 0;
+          var msg = forfeits
+            ? '<p><b>' + M.money(newPrincipal) + '</b> (the growth above your original ' + M.money(pkg.amount) + ' investment) will start a brand-new ' + cycle + '-day compounding cycle as the new principal — the original ' + M.money(pkg.amount) + ' is forfeited this time, so the same principal doesn\'t keep compounding cycle after cycle.</p>'
+            : '<p>' + M.money(pkg ? pkg.value : 0) + ' will start a brand-new ' + cycle + '-day compounding cycle as the new principal.</p>';
+          M.confirm('Re-compound this package', msg, 'Re-compound').then(function (ok) {
+            return ok ? M.askPin(me.id) : null;
+          }).then(function (pin) {
+            if (!pin) return null;
+            return Store.recompoundOrder(orderId, pin).then(function (r) {
+              if (!r.ok) return M.toast(r.error, 'err');
+              M.toast('Re-compounding ' + M.money(r.principal) + ' for ' + cycle + ' more days');
               ctx.refresh();
             });
           });
